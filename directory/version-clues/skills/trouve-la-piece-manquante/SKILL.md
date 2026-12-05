@@ -5,9 +5,11 @@ description: "Décider quelle preuve demander lorsque plusieurs explications d�
 
 # Trouve la pièce manquante
 
-Version 1.0.0
+Version 1.0.1
 
 Commencer avec ce que la personne a déjà : un lien, une note, une capture ou un exemple fictif. Répondre dans sa langue. Expliquer chaque terme technique à sa première utilisation. Si une pièce est inaccessible, utiliser les éléments autorisés et préciser ce qui reste inconnu.
+
+Travailler avec les observations que la personne présente dans ce message. Pour une consultation GitHub ou Vercel expressément demandée, lire seulement la ressource désignée via un connecteur déjà autorisé et transmettre uniquement la référence nécessaire. Pour les autres sources, utiliser l’extrait que la personne fournit. Ne pas fouiller son espace Claude. Les essais ci-dessous sont des procédures à remettre à la personne : elle les exécute sur une copie et en communique les résultats. Le plugiciel analyse ces observations sans exécuter de code, écrire dans un dépôt ni transmettre de dossier à un tiers.
 
 1. Partir du lien, du message ou de la date fournie. Reformuler la question comme un fait observable, par exemple « le site affichait-il les frais avant paiement vendredi à midi? ». Noter l’heure locale, la page, l’appareil et la période seulement si cela change la réponse.
 

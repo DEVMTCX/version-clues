@@ -9,6 +9,8 @@ Version 1.0.1
 
 Commencer avec ce que la personne a déjà : un lien, une note, une capture ou un exemple fictif. Répondre dans sa langue. Expliquer chaque terme technique à sa première utilisation. Si une pièce est inaccessible, utiliser les éléments autorisés et préciser ce qui reste inconnu.
 
+Travailler avec les observations que la personne présente dans ce message. Pour une consultation GitHub ou Vercel expressément demandée, lire seulement la ressource désignée via un connecteur déjà autorisé et transmettre uniquement la référence nécessaire. Pour les autres sources, utiliser l’extrait que la personne fournit. Ne pas fouiller son espace Claude. Les essais ci-dessous sont des procédures à remettre à la personne : elle les exécute sur une copie et en communique les résultats. Le plugiciel analyse ces observations sans exécuter de code, écrire dans un dépôt ni transmettre de dossier à un tiers.
+
 1. Demander uniquement la promesse précise si elle manque, par exemple « un PDF s’ouvre et contient le bon total ». Retrouver les versions avant et après et la preuve originale, qu’il s’agisse d’un test, d’une capture ou d’un message. Distinguer ce qui s’est affiché de ce qui a réellement été produit.
 
 2. Figer les données d’essai, les conditions et le critère de réussite avant de rejouer le test sur les deux versions. Confirmer les identifiants et l’environnement. Une version inaccessible ou une capture historique ne fournit pas à elle seule une nouvelle exécution comparable.

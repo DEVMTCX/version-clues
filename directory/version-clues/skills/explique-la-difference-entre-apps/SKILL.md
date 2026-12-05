@@ -5,9 +5,11 @@ description: "Localiser la première différence observable entre deux applicati
 
 # Explique la différence entre apps
 
-Version 1.0.0
+Version 1.0.1
 
 Commencer avec ce que la personne a déjà : un lien, une note, une capture ou un exemple fictif. Répondre dans sa langue. Expliquer chaque terme technique à sa première utilisation. Si une pièce est inaccessible, utiliser les éléments autorisés et préciser ce qui reste inconnu.
+
+Travailler avec les observations que la personne présente dans ce message. Pour une consultation GitHub ou Vercel expressément demandée, lire seulement la ressource désignée via un connecteur déjà autorisé et transmettre uniquement la référence nécessaire. Pour les autres sources, utiliser l’extrait que la personne fournit. Ne pas fouiller son espace Claude. Les essais ci-dessous sont des procédures à remettre à la personne : elle les exécute sur une copie et en communique les résultats. Le plugiciel analyse ces observations sans exécuter de code, écrire dans un dépôt ni transmettre de dossier à un tiers.
 
 1. Commencer avec la même demande fictive et le même résultat attendu. Vérifier la version du service, les autorisations, la langue et les réglages capables d’expliquer une différence. Utiliser deux observations réelles quand elles existent, ou des captures et journaux autorisés fournis par la personne.
 

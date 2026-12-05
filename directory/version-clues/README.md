@@ -2,7 +2,7 @@
 
 Plugiciel gratuit de mmcco. La licence d’utilisation figure dans le fichier LICENSE.
 
-Vous reprenez un site et la personne qui l’a publié vous a laissé une note, une capture ou un lien. Donnez cette pièce à Claude et posez votre question en langage courant. Une pièce jointe suffit pour commencer. Pour lire directement un projet GitHub ou Vercel, votre session doit déjà avoir accès au projet.
+Vous reprenez un site et la personne qui l’a publié vous a laissé une note, une capture ou un lien. Donnez cette pièce à Claude et posez votre question en langage courant. Vous pouvez commencer en collant quelques lignes de la note ou en décrivant le détail visible sur votre capture. Le plugiciel prépare les essais ; vous gardez la main sur leur exécution.
 
 ## Exemple
 
@@ -26,3 +26,9 @@ Le plugiciel peut examiner les indices qui distinguent A de B et demander, par e
 ## Vérifier une correction dans Claude
 
 Pour un même achat, joignez le résultat avant et après la correction et indiquez le total attendu. Claude compare les observations et précise ce qu’elles établissent. Lorsqu’une version manque, il indique quelle pièce demander. Les essais qui modifient un projet se font sur une copie.
+
+## Services et assistance
+
+La comparaison peut se faire entièrement dans la conversation. Si vous demandez expressément à Claude de lire un fichier GitHub ou un historique de déploiement Vercel, il peut utiliser la connexion en lecture que vous avez déjà autorisée. GitHub ou Vercel reçoit alors la référence nécessaire, comme le nom du dépôt, le chemin ou la révision. Vous pouvez aussi simplement coller l’extrait pertinent. Pour essayer une modification, exécutez l’essai vous-même dans une copie et donnez les résultats avant et après.
+
+Le plugiciel est gratuit et s’adresse aux personnes qui gèrent ou reprennent un site ou une application. [Confidentialité](https://github.com/DEVMTCX/version-clues/blob/main/PRIVACY.md) · [Licence d’utilisation](https://github.com/DEVMTCX/version-clues/blob/main/LICENSE) · [Assistance](https://github.com/DEVMTCX/version-clues/issues)

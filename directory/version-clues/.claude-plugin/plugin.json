@@ -4,8 +4,20 @@
   "author": {
     "name": "mmcco"
   },
-  "description": "Bring a screenshot, a handoff note, a deployment file or an example. Find which version people saw, check whether a fix worked, or pick up a project left by someone else. Version Clues uses the evidence you provide and any project tools you have already connected. It explains gaps when a link or repository is unavailable.",
+  "description": "Understand what changed on a website. Compare release notes and screenshots, check whether a fix worked, or pick up a project using the evidence you choose.",
   "license": "LicenseRef-mmcco-Free-Use",
   "displayName": "Version Clues",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "software-changes",
+    "handoff",
+    "deployment",
+    "troubleshooting"
+  ],
+  "homepage": "https://github.com/DEVMTCX/version-clues",
+  "repository": "https://github.com/DEVMTCX/version-clues",
+  "privacyPolicyUrl": "https://github.com/DEVMTCX/version-clues/blob/main/PRIVACY.md",
+  "supportUrl": "https://github.com/DEVMTCX/version-clues/issues",
+  "termsOfServiceUrl": "https://github.com/DEVMTCX/version-clues/blob/main/LICENSE",
+  "documentationUrl": "https://github.com/DEVMTCX/version-clues/blob/main/directory/version-clues/README.md"
 }

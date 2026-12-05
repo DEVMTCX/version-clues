@@ -9,11 +9,13 @@ Version 1.0.1
 
 Commencer avec ce que la personne a déjà : un lien, une note, une capture ou un exemple fictif. Répondre dans sa langue. Expliquer chaque terme technique à sa première utilisation. Si une pièce est inaccessible, utiliser les éléments autorisés et préciser ce qui reste inconnu.
 
+Travailler avec les observations que la personne présente dans ce message. Pour une consultation GitHub ou Vercel expressément demandée, lire seulement la ressource désignée via un connecteur déjà autorisé et transmettre uniquement la référence nécessaire. Pour les autres sources, utiliser l’extrait que la personne fournit. Ne pas fouiller son espace Claude. Les essais ci-dessous sont des procédures à remettre à la personne : elle les exécute sur une copie et en communique les résultats. Le plugiciel analyse ces observations sans exécuter de code, écrire dans un dépôt ni transmettre de dossier à un tiers.
+
 1. Recueillir le comportement attendu dans les mots de la personne, les entrées, les sorties et les limites de ce qu’elle possède ou est autorisée à reproduire. Préférer des exemples fictifs couvrant le cas courant, un cas limite et une erreur. Si deux règles produisent les mêmes exemples, indiquer le cas susceptible de les départager.
 
 2. Avant d’écrire une solution, séparer les exemples de construction et les cas de contrôle. Quand une personne ou un autre environnement peut garder les réponses de contrôle secrètes, demander seulement les entrées ou un verdict de cet évaluateur. Si les réponses sont déjà visibles, déclarer une vérification sur exemples connus. Sans assez d’exemples, fournir la petite spécification établie et demander le cas le plus informatif.
 
-3. Construire une implémentation indépendante dans une copie d’essai lorsque les outils le permettent. Ne pas chercher à extraire des sources protégées. Figer la version et les prédictions avant de consulter les réponses réservées. Garder les échecs du premier essai dans le bilan même après correction.
+3. Proposer dans la réponse une implémentation indépendante que la personne pourra essayer dans une copie. Ne pas chercher à extraire des sources protégées. Figer la version et les prédictions avant de consulter les réponses réservées. Garder les échecs du premier essai dans le bilan même après correction.
 
 4. Rendre le résultat utilisable, les cas réussis et les écarts, avec le dénominateur réellement exécuté. Distinguer ressemblance de comportement, code original et équivalence non vérifiée. En l’absence d’exécution, livrer la règle proposée, un exemple et le moyen de la vérifier.
 
