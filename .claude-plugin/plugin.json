@@ -1,0 +1,9 @@
+{
+  "name": "version-clues",
+  "version": "1.0.0",
+  "author": {
+    "name": "mmcco"
+  },
+  "description": "Bring a screenshot, a handoff note, a deployment file or an example. Find which version people saw, check whether a fix worked, or pick up a project left by someone else. Version Clues uses the evidence you provide and any project tools you have already connected. It explains gaps when a link or repository is unavailable.",
+  "license": "LicenseRef-mmcco-Free-Use"
+}
