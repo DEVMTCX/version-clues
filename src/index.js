@@ -1,0 +1,75 @@
+// Point d'entrée HTTP (préréglage Vercel « node » — gestionnaire `fetch` standard du Web ;
+// toutes les routes passent ici). Serveur MCP Streamable HTTP SANS ÉTAT.
+//
+// GARDE-FOU (inviolable) : /mcp et /api/mcp sont PUBLICS, sans authentification (jamais 401/403,
+// jamais OAuth, jamais de défi). Seule protection admise : 405 sur GET/HEAD d'un endpoint MCP.
+// Le flux de transport MCP n'est JAMAIS enveloppé (réponse byte-identique pour le scan des répertoires).
+
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { creerServeur } from "./server.js";
+import { PRIVACY_HTML, TERMS_HTML, LANDING_HTML } from "./data/pages.js";
+import { ICON_BYTES } from "./data/icon.js";
+import { DEMO_GIF_B64 } from "./data/demo.js";
+import { emitUsage } from "./usage_emit.js";
+import { waitUntil } from "@vercel/functions";
+
+// En-têtes de sécurité pour les réponses construites ici (pages + statiques). Appliqués SANS
+// authentification : le /mcp public reste sans auth. CSP verrouillée uniquement sur les pages d'info
+// (style inline + une image). Le flux MCP n'est jamais passé dans secure() → byte-identique.
+function secure(resp, { csp = false, frame = true } = {}) {
+  const h = resp.headers;
+  h.set("x-content-type-options", "nosniff");
+  h.set("referrer-policy", "no-referrer");
+  h.set("strict-transport-security", "max-age=63072000; includeSubDomains");
+  h.set("cross-origin-opener-policy", "same-origin");
+  if (!frame) h.set("x-frame-options", "DENY");
+  if (csp) h.set("content-security-policy", "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  return resp;
+}
+
+const html = (b) => new Response(b, { headers: { "content-type": "text/html; charset=utf-8" } });
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
+
+// Jeton de vérification de domaine du répertoire OpenAI. Fourni par Marie en variable d'env Vercel
+// au moment de la soumission ; vide par défaut pour ne rien casser avant toute soumission.
+const OPENAI_APPS_CHALLENGE = process.env.OPENAI_APPS_CHALLENGE || "";
+
+async function handleMcp(request) {
+  const server = creerServeur();
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await server.connect(transport);
+  return transport.handleRequest(request);
+}
+
+async function handle(request) {
+  const { pathname } = new URL(request.url);
+
+  if (pathname === "/api/mcp" || pathname === "/api/mcp/" || pathname === "/mcp" || pathname === "/mcp/") {
+    // GET/HEAD sur un endpoint MCP sans état → 405 (spec MCP ; pas de flux SSE inactif coupé à 300 s).
+    if (request.method === "GET" || request.method === "HEAD") {
+      return secure(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", "content-type": "text/plain; charset=utf-8" } }));
+    }
+    if (request.method !== "POST") return handleMcp(request);
+    // Télémétrie d'usage (via waitUntil, ZÉRO PII) : méthode JSON-RPC lue sur une COPIE du corps,
+    // émise APRÈS la réponse, jamais bloquante. No-op si l'env d'ingestion est absent.
+    let rpc = null;
+    try { rpc = JSON.parse(await request.clone().text()); } catch { /* corps non-JSON */ }
+    const response = await handleMcp(request); // réponse de transport MCP : JAMAIS enveloppée
+    // waitUntil n'a de contexte qu'en exécution Vercel ; hors contexte (tests locaux) on avale tout.
+    try { waitUntil(emitUsage(request, rpc).catch(() => {})); } catch { /* hors contexte Vercel */ }
+    return response;
+  }
+
+  if (request.method === "GET") {
+    if (pathname === "/privacy" || pathname === "/privacy/") return secure(html(PRIVACY_HTML), { csp: true, frame: false });
+    if (pathname === "/terms" || pathname === "/terms/") return secure(html(TERMS_HTML), { csp: true, frame: false });
+    if (pathname === "/" || pathname === "/index.html") return secure(html(LANDING_HTML), { csp: true, frame: false });
+    if (pathname === "/icon.png" || pathname === "/favicon.ico") return secure(new Response(ICON_BYTES, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } }));
+    if (pathname === "/demo.gif") return secure(new Response(Buffer.from(DEMO_GIF_B64, "base64"), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } }));
+    if (pathname === "/.well-known/openai-apps-challenge") return secure(new Response(OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8" } }));
+    if (pathname === "/health") return secure(json({ ok: true, name: "version-clues", tools: 7 }));
+  }
+  return secure(json({ error: "not_found" }, 404));
+}
+
+export default { fetch: handle };
