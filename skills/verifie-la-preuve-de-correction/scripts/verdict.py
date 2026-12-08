@@ -1,26 +1,26 @@
-"""Classer deux résultats déjà observés. Ce script n'exécute pas le test du produit."""
+"""Classify two results already observed. This script does not run the product's test."""
 import argparse
 import json
 
 VERDICTS = {
-    ("echec", "reussite"): "Le test distingue les deux versions pour ce cas.",
-    ("reussite", "reussite"): "Les deux versions réussissent. Ce test ne distingue pas la correction.",
-    ("echec", "echec"): "Le résultat promis n’a été obtenu sur aucune des deux versions.",
-    ("reussite", "echec"): "Régression possible sur ce cas.",
+    ("fail", "pass"): "The test distinguishes the two versions for this case.",
+    ("pass", "pass"): "Both versions pass. This test does not distinguish the fix.",
+    ("fail", "fail"): "The promised result was obtained on neither version.",
+    ("pass", "fail"): "Possible regression on this case.",
 }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    etats = ("reussite", "echec", "inconnu")
-    parser.add_argument("avant", choices=etats)
-    parser.add_argument("apres", choices=etats)
-    parser.add_argument("--conditions", required=True, choices=("comparables", "differentes", "inconnues"))
+    states = ("pass", "fail", "unknown")
+    parser.add_argument("before", choices=states)
+    parser.add_argument("after", choices=states)
+    parser.add_argument("--conditions", required=True, choices=("comparable", "different", "unknown"))
     args = parser.parse_args()
-    verdict = "Comparaison indéterminée."
-    if args.conditions == "comparables":
-        verdict = VERDICTS.get((args.avant, args.apres), verdict)
-    print(json.dumps({"avant": args.avant, "apres": args.apres, "conditions": args.conditions,
+    verdict = "Comparison undetermined."
+    if args.conditions == "comparable":
+        verdict = VERDICTS.get((args.before, args.after), verdict)
+    print(json.dumps({"before": args.before, "after": args.after, "conditions": args.conditions,
                       "verdict": verdict}, ensure_ascii=False))
 
 

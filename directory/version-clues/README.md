@@ -1,34 +1,34 @@
 # Version Clues
 
-Plugiciel gratuit de mmcco. La licence d’utilisation figure dans le fichier LICENSE.
+A free plugin by mmcco. The use license is in the LICENSE file.
 
-Vous reprenez un site et la personne qui l’a publié vous a laissé une note, une capture ou un lien. Donnez cette pièce à Claude et posez votre question en langage courant. Vous pouvez commencer en collant quelques lignes de la note ou en décrivant le détail visible sur votre capture. Le plugiciel prépare les essais ; vous gardez la main sur leur exécution.
+You are taking over a site and the person who published it left you a note, a screenshot or a link. Give that piece to Claude and ask your question in plain language. You can begin by pasting a few lines of the note or describing the detail visible in your screenshot. The plugin prepares the trials; you keep control of running them.
 
-## Exemple
+## Example
 
-« Voici la note qui dit que la version B a été publiée à 14 h. Ma capture de 15 h ressemble à la version A. Comment savoir laquelle était visible? »
+"Here is the note that says version B was published at 2 p.m. My 3 p.m. screenshot looks like version A. How can I tell which one was visible?"
 
-Le plugiciel peut examiner les indices qui distinguent A de B et demander, par exemple, l’historique du domaine à 15 h si les deux versions se ressemblent. Lorsque le dépôt est inaccessible, il peut reconstituer les étapes visibles et proposer une explication à vérifier. Le raisonnement privé de l’auteur et le contenu exact d’un fichier absent restent inconnus.
+The plugin can examine the clues that set A apart from B and ask, for example, for the domain's history at 3 p.m. if the two versions look alike. When the repository is unavailable, it can reconstruct the visible steps and propose an explanation to verify. The author's private reasoning and the exact contents of a missing file stay unknown.
 
-## Dix questions de départ
+## Ten questions to start
 
-- Quelle version de ma boutique était visible vendredi? — Trouve la pièce manquante.
-- Je n’ai plus le projet original. Peux-tu refaire mon calcul de frais avec ces exemples? — Reconstruis ma fonction.
-- Est-ce que quelqu’un pourrait reprendre mon projet avec cette seule note? — Teste ma relève.
-- Quelle version de mon site affichait ce bouton sur ma capture? — Retrouve la version en image.
-- Une version calcule le bon total, l’autre imprime bien. Peux-tu conserver les deux? — Combine deux corrections.
-- On avait abandonné cet outil parce qu’il coupait nos pages. Est-ce encore vrai? — Revérifie une décision.
-- Ce correctif de téléchargement peut-il servir à mon deuxième site? — Essaie le correctif ailleurs.
-- Pourquoi la même demande fonctionne-t-elle dans un assistant et pas dans l’autre? — Explique la différence entre apps.
-- Si je remets la version de vendredi, mes nouveaux dossiers vont-ils encore s’ouvrir? — Essaie le retour en arrière.
-- Ce test vert prouve-t-il que le téléchargement a été réparé? — Vérifie la preuve de correction.
+- Which version of my shop was visible on Friday? — Find the missing piece.
+- I no longer have the original project. Can you rebuild my fee calculation from these examples? — Rebuild my function.
+- Could someone pick up my project with this note alone? — Test my handoff.
+- Which version of my site showed this button in my screenshot? — Find the version from a screenshot.
+- One version computes the right total, the other prints correctly. Can you keep both? — Combine two fixes.
+- We dropped this tool because it cut off our pages. Is that still true? — Recheck a decision.
+- Can this download fix work for my second site? — Try the fix elsewhere.
+- Why does the same request work in one assistant but not the other? — Explain the difference between apps.
+- If I restore Friday's version, will my new files still open? — Try rolling back.
+- Does this green test prove the download was fixed? — Check the proof of a fix.
 
-## Vérifier une correction dans Claude
+## Check a fix in Claude
 
-Pour un même achat, joignez le résultat avant et après la correction et indiquez le total attendu. Claude compare les observations et précise ce qu’elles établissent. Lorsqu’une version manque, il indique quelle pièce demander. Les essais qui modifient un projet se font sur une copie.
+For the same purchase, attach the result before and after the fix and state the expected total. Claude compares the observations and states what they establish. When a version is missing, it says which piece to request. Trials that change a project are run on a copy.
 
-## Services et assistance
+## Services and support
 
-La comparaison peut se faire entièrement dans la conversation. Si vous demandez expressément à Claude de lire un fichier GitHub ou un historique de déploiement Vercel, il peut utiliser la connexion en lecture que vous avez déjà autorisée. GitHub ou Vercel reçoit alors la référence nécessaire, comme le nom du dépôt, le chemin ou la révision. Vous pouvez aussi simplement coller l’extrait pertinent. Pour essayer une modification, exécutez l’essai vous-même dans une copie et donnez les résultats avant et après.
+The comparison can happen entirely in the conversation. If you expressly ask Claude to read a GitHub file or a Vercel deployment history, it can use the read connection you have already authorized. GitHub or Vercel then receives the reference needed, such as the repository name, the path or the revision. You can also simply paste the relevant excerpt. To try a change, run the trial yourself on a copy and provide the before and after results.
 
-Le plugiciel est gratuit et s’adresse aux personnes qui gèrent ou reprennent un site ou une application. [Confidentialité](https://github.com/DEVMTCX/version-clues/blob/main/PRIVACY.md) · [Licence d’utilisation](https://github.com/DEVMTCX/version-clues/blob/main/LICENSE) · [Assistance](https://github.com/DEVMTCX/version-clues/issues)
+The plugin is free and is meant for people who manage or take over a site or an application. [Privacy](https://github.com/DEVMTCX/version-clues/blob/main/PRIVACY.md) · [Use license](https://github.com/DEVMTCX/version-clues/blob/main/LICENSE) · [Support](https://github.com/DEVMTCX/version-clues/issues)

@@ -1,4 +1,4 @@
-"""Comparer deux petits fichiers JSON. Utiliser des identifiants de cas fictifs."""
+"""Compare two small JSON files. Use fictitious case identifiers."""
 import argparse
 from decimal import Decimal, InvalidOperation
 import json
@@ -70,21 +70,21 @@ def same(left, right):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("attendus")
+    parser.add_argument("expected")
     parser.add_argument("predictions")
     args = parser.parse_args()
     try:
-        expected, actual = read(args.attendus), read(args.predictions)
+        expected, actual = read(args.expected), read(args.predictions)
         shared = expected.keys() & actual.keys()
         failed = sorted(key for key in shared if not same(expected[key], actual[key]))
         missing = sorted(expected.keys() - actual.keys())
         extra = sorted(actual.keys() - expected.keys())
     except (OSError, ValueError, RecursionError, InvalidOperation):
-        parser.exit(2, "Comparaison impossible. Vérifiez les fichiers JSON et les limites indiquées.\n")
-    groups = {"ecarts": failed, "manquants": missing, "inattendus": extra}
-    report = {"concordants": len(shared) - len(failed), "attendus": len(expected),
-              "totaux": {name: len(items) for name, items in groups.items()},
-              "listes_tronquees": any(len(items) > MAX_DISPLAY for items in groups.values())}
+        parser.exit(2, "Comparison failed. Check the JSON files and the stated limits.\n")
+    groups = {"differences": failed, "missing": missing, "unexpected": extra}
+    report = {"matched": len(shared) - len(failed), "expected": len(expected),
+              "totals": {name: len(items) for name, items in groups.items()},
+              "lists_truncated": any(len(items) > MAX_DISPLAY for items in groups.values())}
     report.update({name: items[:MAX_DISPLAY] for name, items in groups.items()})
     print(json.dumps(report, ensure_ascii=True))
     return int(bool(failed or missing or extra))
