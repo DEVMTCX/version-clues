@@ -14,10 +14,8 @@ import {
 
 const j = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 2) }], structuredContent: obj });
 
-// Borne dure sur un texte d'entrée (caractères). La borne qui compte vraiment pour le coût du
-// diff (matrice LCS) est le nombre de lignes, plafonné dans tools.diffLines (MAX_LINES).
-const MAX_IN = 200_000;
-const cap = (s) => { const t = String(s == null ? "" : s); return t.length > MAX_IN ? t.slice(0, MAX_IN) : t; };
+// Les bornes d'entrée (caractères + lignes) sont appliquées DANS tools.diffLines, qui signale
+// honnêtement toute troncature (lines_truncated). On ne tronque donc pas en amont ici.
 
 const TOOLS = [
   { id: "diff_outputs", skill: "reconstruis-ma-fonction / teste-ma-releve", does: "Exact structured comparison of two keyed result sets (expected vs obtained): matched, differences, missing, unexpected." },
@@ -30,7 +28,7 @@ const TOOLS = [
 
 export function creerServeur() {
   const server = new McpServer(
-    { name: "version-clues", version: "1.0.0" },
+    { name: "version-clues", version: "1.0.2" },
     {
       instructions:
         "Version Clues computes EXACT, reproducible facts about software changes so a conclusion rests on a deterministic check, not a guess. Every tool is read-only and pure: it stores nothing, calls nothing external, and fabricates nothing. diff_outputs and diff_lines give exact diffs; fix_verdict classifies a before/after pair already observed (it runs no test); version_fingerprint makes a stable fingerprint of observable markers and compares two observations; evidence_plan returns the minimal discriminating evidence to request next; handoff_audit checks a handoff note's coverage. The /mcp endpoint is PUBLIC (no login, no OAuth, no key). Inputs are the evidence the user provides; the tools never reach into a repo, a site or host files.",
@@ -55,7 +53,7 @@ export function creerServeur() {
   server.registerTool("version_clues_apercu",
     {
       title: "About (Version Clues)",
-      description: "Describes Version Clues: each deterministic tool, what it computes, and which of the 10 skills it backs. Read this first. Pure function; returns a static description.",
+      description: "Returns a static description of Version Clues: each deterministic tool, what it computes, and which of the 10 skills it backs. Pure function over no input.",
       inputSchema: {},
     },
     async () => j({
@@ -94,7 +92,7 @@ export function creerServeur() {
       },
     },
     async ({ before, after, before_label, after_label }) =>
-      j(diffLines({ before: cap(before), after: cap(after), before_label, after_label })),
+      j(diffLines({ before, after, before_label, after_label })),
   );
 
   // 3) fix_verdict

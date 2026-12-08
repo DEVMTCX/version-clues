@@ -1,10 +1,10 @@
 {
   "name": "version-clues",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": {
     "name": "mmcco"
   },
-  "description": "Understand what changed on a website. Compare release notes and screenshots, check whether a fix worked, or pick up a project using the evidence you choose.",
+  "description": "Understand what changed on a website. Compare release notes and screenshots, check whether a fix worked, or pick up a project using the evidence you choose. Backed by a public MCP server of deterministic, read-only tools.",
   "license": "LicenseRef-mmcco-Free-Use",
   "displayName": "Version Clues",
   "icon": "./.claude-plugin/icon.png",
@@ -14,10 +14,10 @@
     "deployment",
     "troubleshooting"
   ],
-  "homepage": "https://github.com/DEVMTCX/version-clues",
+  "homepage": "https://version-clues.vercel.app",
   "repository": "https://github.com/DEVMTCX/version-clues",
-  "privacyPolicyUrl": "https://github.com/DEVMTCX/version-clues/blob/main/PRIVACY.md",
+  "privacyPolicyUrl": "https://version-clues.vercel.app/privacy",
   "supportUrl": "https://github.com/DEVMTCX/version-clues/issues",
-  "termsOfServiceUrl": "https://github.com/DEVMTCX/version-clues/blob/main/LICENSE",
+  "termsOfServiceUrl": "https://version-clues.vercel.app/terms",
   "documentationUrl": "https://github.com/DEVMTCX/version-clues/blob/main/directory/version-clues/README.md"
 }

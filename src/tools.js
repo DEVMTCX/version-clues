@@ -13,6 +13,7 @@ const MAX_CASES = 2000;   // diffOutputs : nombre de cas (clés) par jeu
 const MAX_ID = 80;        // longueur max d'un identifiant de cas / signal / hypothèse
 const MAX_DISPLAY = 20;   // diffOutputs : taille max des listes renvoyées
 const MAX_LINES = 1200;   // diffLines : lignes max par côté (borne la matrice LCS O(n*m))
+const MAX_CHARS = 200_000; // diffLines : caractères max par côté (toute troncature est signalée)
 const LINE_CAP = 600;     // diffLines : lignes de diff renvoyées
 const MAX_MARKERS = 200;  // versionFingerprint : marqueurs max par observation
 const MAX_MARKER_LEN = 200;
@@ -105,8 +106,13 @@ export function diffOutputs({ expected, obtained } = {}) {
 // Diff ligne à ligne EXACT de deux textes (plus longue sous-séquence commune).
 
 export function diffLines({ before = "", after = "", before_label, after_label } = {}) {
-  const A = String(before ?? "").split("\n");
-  const B = String(after ?? "").split("\n");
+  // Borne par caractères d'abord (signalée), puis par lignes : aucune troncature silencieuse.
+  let bstr = String(before ?? ""), astr = String(after ?? "");
+  let charsTruncated = false;
+  if (bstr.length > MAX_CHARS) { bstr = bstr.slice(0, MAX_CHARS); charsTruncated = true; }
+  if (astr.length > MAX_CHARS) { astr = astr.slice(0, MAX_CHARS); charsTruncated = true; }
+  const A = bstr.split("\n");
+  const B = astr.split("\n");
   const a = A.slice(0, MAX_LINES), b = B.slice(0, MAX_LINES);
   const n = a.length, m = b.length;
 
@@ -127,7 +133,7 @@ export function diffLines({ before = "", after = "", before_label, after_label }
   while (i < n) { lines.push({ op: "-", text: a[i] }); removed++; i++; }
   while (j < m) { lines.push({ op: "+", text: b[j] }); added++; j++; }
 
-  const truncated = lines.length > LINE_CAP || A.length > MAX_LINES || B.length > MAX_LINES;
+  const truncated = charsTruncated || lines.length > LINE_CAP || A.length > MAX_LINES || B.length > MAX_LINES;
   return {
     schema: "vc.diff_lines/1",
     status: "OK",
@@ -135,6 +141,7 @@ export function diffLines({ before = "", after = "", before_label, after_label }
     after_label: String(after_label || "after").slice(0, 120),
     summary: { added, removed, unchanged, identical: added === 0 && removed === 0 },
     lines_truncated: truncated,
+    chars_truncated: charsTruncated,
     lines: lines.slice(0, LINE_CAP),
   };
 }

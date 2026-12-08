@@ -1,6 +1,6 @@
 {
   "name": "version-clues",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Version Clues — deterministic MCP connector for understanding software changes: exact diffs of outputs and texts, a proof-of-fix verdict, a stable version fingerprint, an evidence plan, and a handoff-coverage audit. All tools are read-only pure functions; the endpoint is public and stateless, stores nothing and calls nothing external. Ships alongside 10 skills that guide their use.",
   "type": "module",
   "license": "MIT",

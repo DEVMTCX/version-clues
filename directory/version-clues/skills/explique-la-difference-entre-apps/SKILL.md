@@ -1,6 +1,6 @@
 ---
 name: explique-la-difference-entre-apps
-description: "Locate the first observable difference between two applications, assistants or interfaces that use the same service, notably ChatGPT and Claude."
+description: "Locate the first observable difference between two applications, assistants or interfaces that use the same underlying service."
 ---
 
 # Explain the difference between apps

@@ -46,6 +46,14 @@ test("diff_lines: one/two vs one/TWO/three", () => {
 test("diff_lines: identical", () => {
   const r = diffLines({ before: "a\nb", after: "a\nb" });
   assert.deepEqual(r.summary, { added: 0, removed: 0, unchanged: 2, identical: true });
+  assert.equal(r.chars_truncated, false);
+});
+
+test("diff_lines: char cap is flagged honestly (no silent truncation)", () => {
+  const big = "x".repeat(200_001);        // > MAX_CHARS
+  const r = diffLines({ before: big, after: "x" });
+  assert.equal(r.chars_truncated, true);
+  assert.equal(r.lines_truncated, true);
 });
 
 // ───────── fix_verdict (parité verdict.py) ─────────

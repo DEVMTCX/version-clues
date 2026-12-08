@@ -47,7 +47,7 @@ export const LANDING_HTML = shell("Version Clues", `
 <div>
   <span class="pill">Public · no login</span>
   <span class="pill">Stateless · stores nothing</span>
-  <span class="pill">No external calls</span>
+  <span class="pill">Tools: no external calls</span>
   <span class="pill">Read-only · pure functions</span>
 </div>
 <h2>What it computes</h2>
@@ -63,7 +63,7 @@ export const PRIVACY_HTML = shell("Version Clues — Privacy", `
 <div class="card"><h3>No external calls</h3><p>The tools do not contact any third-party service, do not browse the web, and never reach into a repository, a website, or host files. They compute only on the evidence provided in the request.</p></div>
 <div class="card"><h3>Public endpoint</h3><p>The <code>/mcp</code> endpoint is public: no account, no sign-in, no key. Because there is no account, there is no profile, no history, and nothing linked to you.</p></div>
 <div class="card"><h3>Minimal, non-identifying usage counts</h3><p>The operator may record anonymous aggregate counts (which tool was called, and whether the caller is ChatGPT or Claude, inferred from the User-Agent) to understand load. These counts carry <strong>no</strong> tool arguments, no inputs or outputs, no IP address and no user identifier. This is optional and off unless an ingestion endpoint is configured.</p></div>
-<div class="card"><h3>Contact</h3><p>Questions: <a href="https://github.com/DEVMTCX/version-clues/issues">github.com/DEVMTCX/version-clues/issues</a>.</p></div>
+<div class="card"><h3>Contact</h3><p>Questions: <a href="https://github.com/DEVMTCX/version-clues/issues">github.com/DEVMTCX/version-clues/issues</a> · <a href="mailto:infodev@mmcco.co">infodev@mmcco.co</a>.</p></div>
 `);
 
 export const TERMS_HTML = shell("Version Clues — Terms", `
@@ -73,7 +73,7 @@ export const TERMS_HTML = shell("Version Clues — Terms", `
 <div class="card"><h3>As-is, no warranty</h3><p>The service is provided "as is", without warranty of any kind. Its outputs are deterministic computations on your input and are meant to support — not replace — your own judgement. Verify important conclusions against the underlying evidence.</p></div>
 <div class="card"><h3>Acceptable use</h3><p>Use the connector lawfully. Do not submit content you are not entitled to process. The endpoint is rate-limited by the hosting platform; do not attempt to disrupt or overload it.</p></div>
 <div class="card"><h3>Availability &amp; changes</h3><p>The service may change or be withdrawn at any time. Continued use after a change constitutes acceptance of the updated terms.</p></div>
-<div class="card"><h3>Contact</h3><p><a href="https://github.com/DEVMTCX/version-clues/issues">github.com/DEVMTCX/version-clues/issues</a>.</p></div>
+<div class="card"><h3>Contact</h3><p><a href="https://github.com/DEVMTCX/version-clues/issues">github.com/DEVMTCX/version-clues/issues</a> · <a href="mailto:infodev@mmcco.co">infodev@mmcco.co</a>.</p></div>
 `);
 
 export const APERCU = { updated: UPDATED };
