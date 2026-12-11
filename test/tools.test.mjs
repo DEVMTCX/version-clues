@@ -154,3 +154,39 @@ test("handoff_audit: complete", () => {
 test("handoff_audit: rejects empty required", () => {
   assert.equal(handoffAudit({ required: [], provided: {} }).status, "REJECTED");
 });
+
+test("diff_lines distinguishes full inputs and scopes partial counts", () => {
+  for (const prefix of ["line\n".repeat(1200), "v".repeat(200_000)]) {
+    const result = diffLines({ before: prefix + "left", after: prefix + "right" });
+    assert.equal(result.summary.identical, false);
+    assert.equal(result.counts_complete, false);
+    assert.equal(diffLines({ before: prefix, after: prefix }).summary.identical, true);
+  }
+});
+
+test("marker comparisons reject values outside the supported limits", () => {
+  const prefix = "v".repeat(200);
+  assert.equal(versionFingerprint({ left: [prefix], right: [prefix] }).comparison.verdict, "SAME");
+  const result = versionFingerprint({ left: [prefix + "1"], right: [prefix + "2"] });
+  assert.equal(result.status, "REJECTED");
+  assert.equal(result.comparison, undefined);
+});
+
+test("evidence prioritizes the signal with the best worst-case elimination count", () => {
+  const hypotheses = [
+    { id: "a", expects: { narrow: "yes", broad: "yes" } },
+    { id: "b", expects: { narrow: "no", broad: "no" } },
+    { id: "c", expects: { broad: "yes" } },
+    { id: "d", expects: { broad: "no" } },
+    { id: "e", expects: { broad: "yes" } },
+    { id: "f", expects: {} },
+  ];
+  const best = evidencePlan({ hypotheses }).next_evidence[0];
+  assert.equal(best.signal, "broad");
+  assert.equal(best.minimum_eliminated, 2);
+});
+
+test("version fingerprints require observable evidence on each side", () => {
+  assert.equal(versionFingerprint({ left: [], right: [] }).status, "REJECTED");
+  assert.equal(versionFingerprint({ left: ["a"], right: ["  "] }).status, "REJECTED");
+});

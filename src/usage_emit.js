@@ -17,10 +17,10 @@ function uuid() {
   try { return crypto.randomUUID(); }
   catch { return `id-${Date.now()}-${Math.floor(Math.random() * 1e9)}`; }
 }
-function cleanId(s) {
-  if (!s || typeof s !== "string") return null;
-  return /^[A-Za-z0-9._:\-/]{1,128}$/.test(s) ? s : null;
-}
+const toolNames = new Set([
+  "version_clues_apercu", "diff_outputs", "diff_lines", "fix_verdict",
+  "version_fingerprint", "evidence_plan", "handoff_audit",
+]);
 function classifier(rpc) {
   const m = Array.isArray(rpc) ? rpc.find((x) => x && x.method) : rpc;
   const method = m && typeof m.method === "string" ? m.method : "";
@@ -52,9 +52,10 @@ function platform(request) {
 
 export async function emitUsage(request, rpc) {
   if (!INGEST_URL || !INGEST_TOKEN) return;
+  if (request.headers.get("sec-gpc") === "1" || request.headers.get("dnt") === "1") return;
   const cls = classifier(rpc);
   if (!cls) return;
-  const tool_id = cleanId(cls.tool_id);
+  const tool_id = toolNames.has(cls.tool_id) ? cls.tool_id : null;
   if (cls.kind === "tool_started" && !tool_id) return;
   const ev = {
     schema_version: 1,

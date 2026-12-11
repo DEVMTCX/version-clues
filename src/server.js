@@ -20,7 +20,7 @@ const j = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 
 const TOOLS = [
   { id: "diff_outputs", skill: "reconstruis-ma-fonction / teste-ma-releve", does: "Exact structured comparison of two keyed result sets (expected vs obtained): matched, differences, missing, unexpected." },
   { id: "diff_lines", skill: "explique-la-difference-entre-apps / combine-deux-corrections", does: "Exact line-level diff of two texts (added / removed / unchanged) via longest-common-subsequence." },
-  { id: "fix_verdict", skill: "verifie-la-preuve-de-correction / essaie-le-retour-en-arriere", does: "Classifies a before/after pair already observed into PROVEN / REGRESSION / NOT_OBTAINED / NOT_DISTINGUISHING / UNDETERMINED. Runs no test itself." },
+  { id: "fix_verdict", skill: "verifie-la-preuve-de-correction / essaie-le-retour-en-arriere / essaie-le-correctif-ailleurs", does: "Classifies a before/after pair already observed into PROVEN / REGRESSION / NOT_OBTAINED / NOT_DISTINGUISHING / UNDETERMINED. Runs no test itself." },
   { id: "version_fingerprint", skill: "retrouve-la-version-en-image / explique-la-difference-entre-apps", does: "Stable fingerprint of an observation (a set of observable markers) and an exact set comparison of two observations: SAME / DIFFERENT." },
   { id: "evidence_plan", skill: "trouve-la-piece-manquante / reverifie-une-decision", does: "Decision table: which candidate explanations survive what is already known, and the minimal next piece of evidence that discriminates them." },
   { id: "handoff_audit", skill: "teste-ma-releve / reverifie-une-decision", does: "Coverage check of a handoff note against the fields the takeover task requires: present / missing / empty." },
@@ -31,7 +31,7 @@ export function creerServeur() {
     { name: "version-clues", version: "1.0.2" },
     {
       instructions:
-        "Version Clues computes EXACT, reproducible facts about software changes so a conclusion rests on a deterministic check, not a guess. Every tool is read-only and pure: it stores nothing, calls nothing external, and fabricates nothing. diff_outputs and diff_lines give exact diffs; fix_verdict classifies a before/after pair already observed (it runs no test); version_fingerprint makes a stable fingerprint of observable markers and compares two observations; evidence_plan returns the minimal discriminating evidence to request next; handoff_audit checks a handoff note's coverage. The /mcp endpoint is PUBLIC (no login, no OAuth, no key). Inputs are the evidence the user provides; the tools never reach into a repo, a site or host files.",
+        "Version Clues computes EXACT, reproducible facts about software changes so a conclusion rests on a deterministic check, not a guess. Every tool is read-only and pure: it stores nothing, calls nothing external, and fabricates nothing. diff_outputs and diff_lines give exact diffs; Line counts may cover only a prefix when counts_complete is false. fix_verdict classifies a before/after pair already observed (it runs no test); version_fingerprint makes a stable fingerprint of observable markers and compares two observations; evidence_plan returns the minimal discriminating evidence to request next; handoff_audit checks a handoff note's coverage. The /mcp endpoint is PUBLIC (no login, no OAuth, no key). Inputs are the evidence the user provides; the tools never reach into a repo, a site or host files.",
     },
   );
 
@@ -60,7 +60,7 @@ export function creerServeur() {
       schema: "vc.apercu/1",
       name: "Version Clues",
       summary: "Deterministic checks on the evidence of a software change: exact diffs, a proof-of-fix verdict, a version fingerprint, an evidence plan, and a handoff-coverage audit. Read-only, pure, public no-auth.",
-      principle: "Exact and reproducible, never fabricated: every tool is a pure function of the evidence you provide. The endpoint is public; nothing is stored and nothing external is called.",
+      principle: "Exact and reproducible, never fabricated: every tool is a pure function of the evidence you provide. The tools do not retain inputs or results. The public endpoint can send optional usage events without tool inputs or results.",
       tools: TOOLS,
       tool_count: TOOLS.length + 1,
     }),
@@ -83,7 +83,7 @@ export function creerServeur() {
   server.registerTool("diff_lines",
     {
       title: "Diff two texts (line level)",
-      description: "Exact line-level diff of two provided texts (`before` vs `after`) using a longest-common-subsequence alignment. Returns per-line add/remove/keep operations and exact counts. Pure function; stores nothing. Use it to pinpoint the first observable difference between two versions or outputs.",
+      description: "Exact line-level diff of two provided texts (`before` vs `after`) using a longest-common-subsequence alignment. Returns a full-text equality flag. Counts cover the processed lines; counts_complete signals whether both inputs were processed fully. Pure function; stores nothing. Use it to pinpoint the first observable difference between two versions or outputs.",
       inputSchema: {
         before: z.string().describe("The first/earlier text."),
         after: z.string().describe("The second/later text."),
