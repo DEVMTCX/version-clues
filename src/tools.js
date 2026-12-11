@@ -108,6 +108,7 @@ export function diffOutputs({ expected, obtained } = {}) {
 export function diffLines({ before = "", after = "", before_label, after_label } = {}) {
   // Borne par caractères d'abord (signalée), puis par lignes : aucune troncature silencieuse.
   let bstr = String(before ?? ""), astr = String(after ?? "");
+  const identical = bstr === astr;
   let charsTruncated = false;
   if (bstr.length > MAX_CHARS) { bstr = bstr.slice(0, MAX_CHARS); charsTruncated = true; }
   if (astr.length > MAX_CHARS) { astr = astr.slice(0, MAX_CHARS); charsTruncated = true; }
@@ -139,7 +140,8 @@ export function diffLines({ before = "", after = "", before_label, after_label }
     status: "OK",
     before_label: String(before_label || "before").slice(0, 120),
     after_label: String(after_label || "after").slice(0, 120),
-    summary: { added, removed, unchanged, identical: added === 0 && removed === 0 },
+    summary: { added, removed, unchanged, identical },
+    counts_complete: !charsTruncated && A.length <= MAX_LINES && B.length <= MAX_LINES,
     lines_truncated: truncated,
     chars_truncated: charsTruncated,
     lines: lines.slice(0, LINE_CAP),
@@ -179,8 +181,7 @@ function normMarkers(arr) {
   for (const x of Array.isArray(arr) ? arr : []) {
     if (typeof x !== "string") continue;
     const t = x.replace(/\s+/g, " ").trim();
-    if (t) out.push(t.slice(0, MAX_MARKER_LEN));
-    if (out.length >= MAX_MARKERS) break;
+    if (t) out.push(t);
   }
   return out;
 }
@@ -192,14 +193,23 @@ function fingerprintOf(markers) {
 }
 
 export function versionFingerprint({ left, right } = {}) {
+  for (const markers of right === undefined ? [left] : [left, right]) {
+    if (!Array.isArray(markers) || markers.length > MAX_MARKERS ||
+        markers.some((marker) => typeof marker !== "string" || marker.replace(/\s+/g, " ").trim().length > MAX_MARKER_LEN)) {
+      return reject("vc.version_fingerprint/1", "MARKER_LIMIT",
+        "Supply up to 200 markers per observation, each at most 200 normalized characters.");
+    }
+  }
   const L = fingerprintOf(normMarkers(left));
+  if (L.count === 0) return reject("vc.version_fingerprint/1", "NO_MARKERS", "Supply a non-empty observation.");
   const out = { schema: "vc.version_fingerprint/1", status: "OK", left: L };
   if (right !== undefined) {
     const R = fingerprintOf(normMarkers(right));
+    if (R.count === 0) return reject("vc.version_fingerprint/1", "NO_MARKERS", "Supply a non-empty second observation.");
     const rs = new Set(R.markers), ls = new Set(L.markers);
     out.right = R;
     out.comparison = {
-      verdict: L.fingerprint === R.fingerprint ? "SAME" : "DIFFERENT",
+      verdict: sameValue(L.markers, R.markers) ? "SAME" : "DIFFERENT",
       shared: L.markers.filter((x) => rs.has(x)),
       only_left: L.markers.filter((x) => !rs.has(x)),
       only_right: R.markers.filter((x) => !ls.has(x)),
@@ -224,7 +234,7 @@ export function evidencePlan({ hypotheses, known } = {}) {
     const id = typeof h.id === "string" ? h.id.trim().slice(0, MAX_ID) : "";
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const expects = {};
+    const expects = Object.create(null);
     let c = 0;
     for (const [k, v] of Object.entries(isPlainObject(h.expects) ? h.expects : {})) {
       const sig = String(k).trim().slice(0, MAX_ID), nv = yesNo(v);
@@ -236,7 +246,7 @@ export function evidencePlan({ hypotheses, known } = {}) {
     return reject("vc.evidence_plan/1", "NO_HYPOTHESES",
       "No usable hypothesis: each needs a non-empty id and an `expects` map of signal → 'yes'|'no'.");
   }
-  const knownNorm = {};
+  const knownNorm = Object.create(null);
   for (const [k, v] of Object.entries(isPlainObject(known) ? known : {})) {
     const sig = String(k).trim().slice(0, MAX_ID), nv = yesNo(v);
     if (sig && nv) knownNorm[sig] = nv;
@@ -267,12 +277,14 @@ export function evidencePlan({ hypotheses, known } = {}) {
       signal: sig,
       discriminating: yes.length > 0 && no.length > 0,
       would_confirm: yes, would_rule_out: no, silent,
+      minimum_eliminated: Math.min(yes.length, no.length),
       balance: Math.abs(yes.length - no.length),
     });
   }
-  // Classement : discriminant d'abord, puis le plus équilibré, puis le moins de silencieux, puis par nom.
+  // Prioriser le plus grand nombre minimal d’hypothèses éliminées sur les deux réponses.
   next.sort((x, y) =>
     (Number(y.discriminating) - Number(x.discriminating)) ||
+    (y.minimum_eliminated - x.minimum_eliminated) ||
     (x.balance - y.balance) ||
     (x.silent.length - y.silent.length) ||
     (x.signal < y.signal ? -1 : 1));
@@ -313,7 +325,7 @@ export function handoffAudit({ required, provided } = {}) {
       "Provide `required`: the list of field names the takeover task needs.");
   }
   const prov = isPlainObject(provided) ? provided : {};
-  const provTrimmed = {};
+  const provTrimmed = Object.create(null);
   for (const [k, v] of Object.entries(prov)) provTrimmed[String(k).trim()] = v;
 
   const present = [], missing = [], empty = [];

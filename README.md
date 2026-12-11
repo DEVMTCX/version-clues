@@ -1,6 +1,6 @@
 # Version Clues
 
-A free plugin by mmcco. The use license is in the LICENSE file.
+A free plugin by mmcco. The LICENSE file describes permitted use. The connected edition pairs ten skills with seven read-only MCP tools. See PRIVACY.md for request handling and optional usage measurement.
 
 You are taking over a site and the person who published it left you a note, a screenshot or a link. Give that piece to Claude and ask your question in plain language. One attachment is enough to begin. To read a GitHub or Vercel project directly, your session must already have access to the project.
 
