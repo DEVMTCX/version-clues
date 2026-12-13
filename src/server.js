@@ -28,7 +28,7 @@ const TOOLS = [
 
 export function creerServeur() {
   const server = new McpServer(
-    { name: "version-clues", version: "1.0.2" },
+    { name: "version-clues", version: "1.0.3" },
     {
       instructions:
         "Version Clues computes EXACT, reproducible facts about software changes so a conclusion rests on a deterministic check, not a guess. Every tool is read-only and pure: it stores nothing, calls nothing external, and fabricates nothing. diff_outputs and diff_lines give exact diffs; Line counts may cover only a prefix when counts_complete is false. fix_verdict classifies a before/after pair already observed (it runs no test); version_fingerprint makes a stable fingerprint of observable markers and compares two observations; evidence_plan returns the minimal discriminating evidence to request next; handoff_audit checks a handoff note's coverage. The /mcp endpoint is PUBLIC (no login, no OAuth, no key). Inputs are the evidence the user provides; the tools never reach into a repo, a site or host files.",

@@ -3,7 +3,7 @@
 // (répertoire OpenAI). Tout y est EXACT : le connecteur est sans état, ne conserve rien et
 // n'appelle aucun service externe.
 
-const UPDATED = "2026-12-08";
+const UPDATED = "2026-12-12";
 const BASE_STYLE = `
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -62,7 +62,7 @@ export const PRIVACY_HTML = shell("Version Clues — Privacy", `
 <div class="card"><h3>No personal data collected</h3><p>Version Clues is a stateless MCP connector. Its tools are pure functions of the input you pass in a single request. The server keeps no database and writes nothing to disk: inputs and outputs exist only for the duration of that request and are then discarded.</p></div>
 <div class="card"><h3>No external calls</h3><p>The tools do not contact any third-party service, do not browse the web, and never reach into a repository, a website, or host files. They compute only on the evidence provided in the request.</p></div>
 <div class="card"><h3>Public endpoint</h3><p>The <code>/mcp</code> endpoint is public: no account, no sign-in, no key. Because there is no account, there is no profile, no history, and nothing linked to you.</p></div>
-<div class="card"><h3>Optional usage measurement</h3><p>If configured, the server sends individual usage events to the operator’s MTCX Usage service. An event includes an event ID, time, event type, registered tool name where applicable, platform category, audience class and connector metadata. Tool arguments, results, IP addresses and user identifiers are excluded from the event. The measurement is disabled when the client supplies the Global Privacy Control or Do Not Track header with a value of 1. The comparison runs in memory; tool arguments and results are discarded at the end of the request.</p></div>
+<div class="card"><h3>Optional usage measurement</h3><p>If configured, the server sends individual usage events to the operator’s MTCX Usage service. An event includes an event ID, time, event type, registered tool name where applicable, platform category, audience class and connector metadata. Tool arguments, results, IP addresses and user identifiers are excluded from the event. The measurement is disabled when the client supplies the Global Privacy Control or Do Not Track header with a value of 1. The comparison runs in memory; tool arguments and results are discarded at the end of the request. <strong>Retention:</strong> usage events are kept for at most 30 days — a nightly automated job deletes every event older than 30 days, and no copy is kept afterwards. No other personal data is stored by this connector.</p></div>
 <div class="card"><h3>Contact</h3><p>Questions: <a href="https://github.com/DEVMTCX/version-clues/issues">github.com/DEVMTCX/version-clues/issues</a> · <a href="mailto:infodev@mmcco.co">infodev@mmcco.co</a>.</p></div>
 `);
 

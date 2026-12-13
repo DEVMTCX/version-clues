@@ -1,6 +1,6 @@
 {
   "name": "version-clues",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Version Clues provides seven read-only MCP tools and ten skills for comparing software changes. The tools process the evidence supplied in the request. Optional operational events exclude tool arguments and results.",
   "type": "module",
   "license": "LicenseRef-mmcco-Free-Use",
