@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import handler from "../src/index.js";
 
 // Vaccin de non-régression du défaut constaté en production le 2026-12-13 :
-// HEAD rendait 404 sur les HUIT routes publiques, alors que le GET rendait 200.
+// HEAD rendait 404 sur les NEUF routes publiques, alors que le GET rendait 200.
 //
 // Une sonde de disponibilité qui interroge en HEAD — et les vérificateurs de répertoire en font —
 // voyait donc un service absent sur des pages qui existent, y compris sur /privacy et /terms

@@ -2,7 +2,10 @@
 // toutes les routes passent ici). Serveur MCP Streamable HTTP SANS ÉTAT.
 //
 // GARDE-FOU (inviolable) : /mcp et /api/mcp sont PUBLICS, sans authentification (jamais 401/403,
-// jamais OAuth, jamais de défi). Seule protection admise : 405 sur GET/HEAD d'un endpoint MCP.
+// jamais OAuth, jamais de défi ; /.well-known/oauth-* doivent rendre 404). Seule protection admise :
+// 405 sur tout verbe non-POST qui atteint l'application sur un endpoint MCP — le POST, lui, reste
+// public et sans aucune authentification. (Un verbe inconnu, p. ex. FOO, est refusé plus haut par la
+// plateforme Vercel, qui rend 405 sans en-tête `allow` : ce code n'est jamais invoqué pour lui.)
 // Le flux de transport MCP n'est JAMAIS enveloppé (réponse byte-identique pour le scan des répertoires).
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
