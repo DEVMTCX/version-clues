@@ -194,3 +194,78 @@ test("aucune écriture de l'Accept, refus compris, ne produit 401, 403 ni www-au
     assert.equal(r.headers.get("www-authenticate"), null);
   }
 });
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ajout du 2026-12-13 — q HORS BORNE. Défaut mesuré en production le même jour, sur
+// https://version-clues.vercel.app/mcp (POST, corps `tools/list`) :
+//
+//   accept: */*;q=-1                -> 406   ← INCOHÉRENT
+//   accept: application/json;q=1.5  -> 200
+//   accept: application/json;q=2    -> 200
+//   accept: application/json;q=abc  -> 200
+//   accept: */*;q=0                 -> 406   (correct : un refus que le client a écrit)
+//
+// RÈGLE ÉPINGLÉE ICI — écrite d'après la spec, PAS d'après l'observé : un q ne vaut comme consigne
+// que s'il est LISIBLE **et** DANS LA PLAGE [0,1]. Hors de là, c'est un construct invalide sur lequel
+// le client n'a exprimé aucune préférence lisible, et §2.4 permet d'en récupérer l'élément utilisable
+// que §12.4.2 désigne : le poids par défaut, 1. Donc NON-REFUS.
+// Les quatre en-têtes ci-dessus sont malformés au même titre (RFC 9110 §12.4.2 :
+// `qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )` — après « 1. », des ZÉROS seulement).
+// Ils doivent donc recevoir le MÊME verdict. Avant correctif, un seul des quatre était puni, et du
+// plus sévère des verdicts.
+//
+// ⚠️ Ce qui DISCRIMINE réellement le défaut, c'est le q NÉGATIF : `1.5` et `2` rendaient déjà 200
+// avant le correctif (1.5 > 0 et 2 > 0), donc les tester seuls ne prouverait RIEN. Vérifié par
+// mutation : sans la borne, les cas négatifs ci-dessous tombent.
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const Q_HORS_BORNE = ["application/json;q=-1", "*/*;q=-1", "application/*;q=-1",
+  "application/json;q=-0.5", "*/*;q=-0.001", "application/json;q=-2, */*;q=0",
+  "application/json;q=1.5", "application/json;q=2", "application/json;q=99", "*/*;q=1.5"];
+
+for (const accept of Q_HORS_BORNE) {
+  test(`un q HORS BORNE n'est pas une consigne, donc pas un refus : accept=${accept} rend 200`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 200,
+      "un q hors de [0,1] est malformé au même titre que `q=abc` : il ne peut pas valoir refus");
+    assert.ok((await r.text()).includes("version-clues"), "le protocole MCP doit bien être servi");
+  });
+}
+
+test("un q hors borne et un q illisible reçoivent EXACTEMENT le même verdict", async () => {
+  // La règle ne dit pas « 200 » par hasard : elle dit « même défaut, même traitement ». On compare
+  // donc les deux familles entre elles, plage par plage, au lieu de figer un nombre des deux côtés.
+  for (const plage of ["application/json", "application/*", "*/*"]) {
+    const illisible = await poste("/mcp", `${plage};q=abc`);
+    for (const horsBorne of [`${plage};q=-1`, `${plage};q=1.5`, `${plage};q=2`]) {
+      const r = await poste("/mcp", horsBorne);
+      assert.equal(r.status, illisible.status,
+        `« ${horsBorne} » et « ${plage};q=abc » sont malformés pareillement : verdicts divergents`);
+    }
+  }
+});
+
+// La contrepartie, sans laquelle le correctif ci-dessus serait un affaiblissement : borner le q ne
+// doit RIEN concéder sur le refus que le client écrit vraiment. §12.4.3 : « By sending
+// Accept: */*;q=0, clients can explicitly request a 406 (Not Acceptable) response ».
+const REFUS_QUI_DOIT_SURVIVRE = ["application/json;q=0", "*/*;q=0", "application/*;q=0",
+  "application/json;q=0.0", "application/json;q=0.000",
+  "application/json;q=0, */*;q=-1",   // le refus est sur la plage la PLUS SPÉCIFIQUE : il l'emporte
+  "application/json;q=0, */*;q=1.5"]; // idem — un q malformé plus bas ne rachète pas le refus
+
+for (const accept of REFUS_QUI_DOIT_SURVIVRE) {
+  test(`borner le q ne dissout pas un refus LISIBLE : accept=${accept} garde son 406`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 406, "un q=0 lisible reste un refus écrit exprès, même borne en place");
+  });
+}
+
+test("GARDE-FOU — un q hors borne ne produit jamais 401, 403 ni www-authenticate", async () => {
+  for (const chemin of MCP) {
+    for (const accept of [...Q_HORS_BORNE, ...REFUS_QUI_DOIT_SURVIVRE]) {
+      const r = await poste(chemin, accept);
+      assert.ok(![401, 403].includes(r.status), `garde-fou violé par accept=${accept} : ${r.status}`);
+      assert.equal(r.headers.get("www-authenticate"), null);
+    }
+  }
+});

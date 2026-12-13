@@ -126,7 +126,31 @@ function accepteLeJson(a) {
     if (spec === 0) continue;
     const pq = params.find((p) => p.startsWith("q="));
     const q = pq ? Number.parseFloat(pq.slice(2)) : 1;
-    const qv = Number.isFinite(q) ? q : 1; // un q illisible n'est pas un refus
+    // Un q ne vaut comme CONSIGNE que s'il est à la fois LISIBLE et DANS LA PLAGE [0,1].
+    // Grammaire exacte — RFC 9110 §12.4.2, recopiée ligne à ligne :
+    //     qvalue = ( "0" [ "." 0*3DIGIT ] )
+    //            / ( "1" [ "." 0*3("0") ] )
+    // Noter la SECONDE branche : après « 1. » la grammaire n'admet que des ZÉROS. `1.5`, `2` et `-1`
+    // en sont donc absents exactement comme `abc`, et le même paragraphe borne le poids « in the
+    // range 0 through 1 ». (Attention au piège : une ABNF de mémoire où la seconde branche serait
+    // elle aussi `0*3DIGIT` rendrait `1.5` légal — elle ne l'est pas, vérifié dans le texte publié.)
+    //
+    // POURQUOI L'ILLISIBLE ET LE HORS-BORNE REÇOIVENT LE MÊME TRAITEMENT : ce sont deux formes d'un
+    // SEUL et même défaut — un construct invalide, sur lequel le client n'a exprimé AUCUNE préférence
+    // lisible. §2.4 (Error Handling) autorise d'en « recover a usable protocol element from an
+    // invalid construct », et l'élément utilisable que désigne §12.4.2 est le poids par défaut :
+    // « If no "q" parameter is present, the default weight is 1 ». Les séparer serait arbitraire.
+    // C'ÉTAIT LE DÉFAUT, mesuré en production le 2026-12-13 : `*/*;q=-1` rendait 406 — parseFloat en
+    // fait -1, un nombre fini, donc retenu tel quel comme un refus — pendant que `q=abc`, `q=1.5` et
+    // `q=2`, tout aussi malformés, rendaient 200. Un seul des quatre était puni, et du verdict le
+    // plus sévère qui soit sur un endpoint qui doit rester joignable sans authentification.
+    //
+    // Borne SEULEMENT, jamais le nombre de décimales — à dessein : `q=0.0000` a beau sortir de la
+    // grammaire (quatre chiffres), c'est un zéro que le client a écrit sans ambiguïté, et le lire
+    // comme « pas de préférence » contredirait le refus qu'il exprime. Un q=0 LISIBLE reste donc
+    // toujours un refus : voir le bloc ci-dessus, et §12.4.3 qui le confirme — « By sending
+    // Accept: */*;q=0, clients can explicitly request a 406 (Not Acceptable) response ».
+    const qv = Number.isFinite(q) && q >= 0 && q <= 1 ? q : 1;
     if (meilleur === null || spec > meilleur[0]) meilleur = [spec, qv];
   }
   if (meilleur !== null) return meilleur[1] > 0;

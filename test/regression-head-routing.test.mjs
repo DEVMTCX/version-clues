@@ -104,3 +104,83 @@ test("un chemin INCONNU rend bien 404 pour tout verbe : le 405 ne doit pas débo
     assert.equal(r.headers.get("allow"), null);
   }
 });
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ajout du 2026-12-13 — LA PARESSE DE `routePublique` N'ÉTAIT ÉPINGLÉE QU'À MOITIÉ.
+//
+// Le commit b92d5af a rendu la construction des pages paresseuse : `routePublique(pathname,
+// construire)`, avec `construire=false` sur la branche 405, pour ne pas fabriquer une Response qu'on
+// jette. La source en tire une promesse explicite : « L'ensemble servi en GET et l'ensemble qui rend
+// 405 sont par construction identiques […] aucune page ne peut se déclarer absente d'un côté et
+// présente de l'autre. »
+//
+// MESURÉ PAR MUTATION, suite complète à 213 tests, le 2026-12-13 :
+//   • `construire=true` inconditionnel ......................... 0 échec  (et c'est NORMAL : la
+//       paresse est une propriété de COÛT, pas de comportement — aucun test honnête ne peut la voir)
+//   • `routePublique` rendant `null` quand `construire=false` ... 9 échecs (déjà couvert, ci-dessus)
+//   • la branche 405 REDUPLIQUANT la liste des chemins .......... 0 échec  ← LE TROU
+//
+// Ce troisième cas est précisément la dérive contre laquelle la source met en garde, et il est
+// parfaitement OBSERVABLE : en redéclarant la liste sans les barres obliques finales, on obtenait
+// `GET /privacy/` → 200 alors que `PUT /privacy/` → 404, c'est-à-dire la page déclarée dans la fiche
+// OpenAI qui se dit absente dès qu'on la sonde autrement qu'en GET. La suite restait verte, parce que
+// la liste `ROUTES` ci-dessus ne contient aucune variante à barre oblique finale.
+//
+// Le test ci-dessous épingle la RÈGLE, pas un instantané : il DÉDUIT l'ensemble servi en GET, puis
+// exige que l'ensemble qui rend 405 lui soit égal. Ajouter une page demain n'a donc rien à mettre à
+// jour ici ; seule une DIVERGENCE entre les deux branches peut le faire tomber.
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// Chemins servis ET quasi-manqués voisins : sans les seconds, l'égalité d'ensembles serait facile.
+// Les endpoints MCP sont exclus à dessein — ils ont leur propre 405, avec `allow: POST` (voir plus haut).
+const CANDIDATS = ["/", "/index.html", "/index.html/", "/privacy", "/privacy/", "/privacy//",
+  "/Privacy", "/terms", "/terms/", "/terms.html", "/icon.png", "/icon.png/", "/favicon.ico",
+  "/favicon.ico/", "/demo.gif", "/demo.gif/", "/health", "/health/", "/healthz",
+  "/.well-known/openai-apps-challenge", "/.well-known/openai-apps-challenge/",
+  "/.well-known/oauth-authorization-server", "/nexiste-pas-98765"];
+
+// Pages que la fiche publique DÉCLARE : elles doivent être servies, sinon le test ci-dessous
+// passerait aussi avec deux ensembles VIDES — un piège de non-vacuité, pas une subtilité théorique :
+// la mutation « routePublique rend toujours null » rendrait les deux côtés vides et muets.
+const DECLAREES = ["/", "/privacy", "/terms"];
+
+for (const methode of ["PUT", "DELETE", "PATCH", "OPTIONS", "POST"]) {
+  test(`l'ensemble des chemins qui rendent 405 en ${methode} est EXACTEMENT celui servi en GET`, async () => {
+    const servisEnGet = [];
+    const rendent405 = [];
+    for (const chemin of CANDIDATS) {
+      if ((await appel("GET", chemin)).status !== 404) servisEnGet.push(chemin);
+      const r = await appel(methode, chemin);
+      if (r.status === 405) {
+        rendent405.push(chemin);
+        // RFC 9110 §15.5.6 : « The origin server MUST generate an Allow header field in a 405 response ».
+        assert.equal(r.headers.get("allow"), "GET, HEAD", `${methode} ${chemin} : \`Allow\` faux ou absent`);
+      } else {
+        assert.equal(r.headers.get("allow"), null, `${methode} ${chemin} : \`Allow\` sur une non-405`);
+      }
+    }
+    for (const chemin of DECLAREES) {
+      assert.ok(servisEnGet.includes(chemin),
+        `non-vacuité : « ${chemin} » doit être servi en GET, sinon ce test ne compare que du vide`);
+    }
+    assert.deepEqual(rendent405, servisEnGet,
+      "une page ne peut pas être présente en GET et absente pour un autre verbe : les deux branches " +
+      "doivent interroger la MÊME source de vérité, jamais deux listes recopiées");
+  });
+}
+
+// L'égalité d'ensembles ci-dessus tient encore si quelqu'un fait disparaître `/privacy/` des DEUX
+// côtés à la fois. Or la source documente une asymétrie VOULUE : la barre oblique finale est admise
+// sur les DOCUMENTS (c'est l'usage), refusée sur les FICHIERS et l'API (elle n'y veut rien dire).
+// Ce test-ci épingle cette intention-là, que la symétrie seule ne protège pas.
+test("barre oblique finale : admise sur les documents, refusée sur les fichiers et l'API", async () => {
+  for (const chemin of ["/privacy/", "/terms/"]) {
+    assert.equal((await appel("GET", chemin)).status, 200, `« ${chemin} » doit rester servi : c'est l'usage`);
+    assert.equal((await appel("PUT", chemin)).status, 405, `« ${chemin} » existe : jamais 404 sur un autre verbe`);
+  }
+  for (const chemin of ["/icon.png/", "/favicon.ico/", "/demo.gif/", "/health/", "/index.html/",
+                        "/.well-known/openai-apps-challenge/"]) {
+    assert.equal((await appel("GET", chemin)).status, 404, `« ${chemin} » ne veut rien dire : 404 voulu`);
+    assert.equal((await appel("PUT", chemin)).status, 404, `« ${chemin} » n'existe pas : 404 des deux côtés`);
+  }
+});
