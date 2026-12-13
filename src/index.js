@@ -41,6 +41,25 @@ async function handleMcp(request) {
   return transport.handleRequest(request);
 }
 
+// Pages et fichiers statiques publics. Rend la réponse, ou null si le chemin n'existe pas.
+// Isolé du verbe HTTP pour que GET et HEAD servent EXACTEMENT les mêmes en-têtes.
+function routePublique(pathname) {
+  if (pathname === "/privacy" || pathname === "/privacy/") return secure(html(PRIVACY_HTML), { csp: true, frame: false });
+  if (pathname === "/terms" || pathname === "/terms/") return secure(html(TERMS_HTML), { csp: true, frame: false });
+  if (pathname === "/" || pathname === "/index.html") return secure(html(LANDING_HTML), { csp: true, frame: false });
+  if (pathname === "/icon.png" || pathname === "/favicon.ico") return secure(new Response(ICON_BYTES, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } }));
+  if (pathname === "/demo.gif") return secure(new Response(Buffer.from(DEMO_GIF_B64, "base64"), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } }));
+  if (pathname === "/.well-known/openai-apps-challenge") return secure(new Response(OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8" } }));
+  if (pathname === "/health") return secure(json({ ok: true, name: "version-clues", tools: 7 }));
+  return null;
+}
+
+// Même statut et mêmes en-têtes que le GET, corps vide. On recopie les en-têtes plutôt que de
+// réutiliser la réponse : un corps déjà lu ne peut pas être renvoyé.
+function sansCorps(resp) {
+  return new Response(null, { status: resp.status, statusText: resp.statusText, headers: new Headers(resp.headers) });
+}
+
 async function handle(request) {
   const { pathname } = new URL(request.url);
 
@@ -60,14 +79,13 @@ async function handle(request) {
     return response;
   }
 
-  if (request.method === "GET") {
-    if (pathname === "/privacy" || pathname === "/privacy/") return secure(html(PRIVACY_HTML), { csp: true, frame: false });
-    if (pathname === "/terms" || pathname === "/terms/") return secure(html(TERMS_HTML), { csp: true, frame: false });
-    if (pathname === "/" || pathname === "/index.html") return secure(html(LANDING_HTML), { csp: true, frame: false });
-    if (pathname === "/icon.png" || pathname === "/favicon.ico") return secure(new Response(ICON_BYTES, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } }));
-    if (pathname === "/demo.gif") return secure(new Response(Buffer.from(DEMO_GIF_B64, "base64"), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } }));
-    if (pathname === "/.well-known/openai-apps-challenge") return secure(new Response(OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8" } }));
-    if (pathname === "/health") return secure(json({ ok: true, name: "version-clues", tools: 7 }));
+  // HEAD est un GET sans corps (RFC 9110 §9.3.2) : mêmes en-têtes, corps vide. Les vérificateurs
+  // de disponibilité et les sondes de répertoire sondent souvent en HEAD ; répondre 404 à un HEAD
+  // sur une page qui existe fait passer le service pour absent. Le 405 délibéré de /mcp et
+  // /api/mcp est décidé AVANT ce bloc, donc il reste intact.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const reponse = routePublique(pathname);
+    if (reponse) return request.method === "HEAD" ? sansCorps(reponse) : reponse;
   }
   return secure(json({ error: "not_found" }, 404));
 }
