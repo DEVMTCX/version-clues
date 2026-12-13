@@ -154,3 +154,43 @@ test("l'élargissement reste un ÉLARGISSEMENT : un client qui refuse vraiment l
     assert.equal(r.status, 406, `accept=${refus} doit rester refusé, à dessein`);
   }
 });
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ajout du 2026-12-13 — REFUS EXPLICITE (q=0). Relevé deux fois indépendamment : par la passe
+// adverse interne et par la revue automatique de la PR #3. RFC 9110 §12.5.1 : « a qvalue of 0 means
+// "not acceptable" ». Ce serveur n'a qu'UNE représentation ; un client qui écrit
+// `application/json;q=0, */*;q=1` demande « tout sauf du JSON », et la réponse honnête est 406.
+// L'élargissement ne doit JAMAIS passer par-dessus un refus que le client a écrit exprès — c'est la
+// différence entre « interpréter un silence » (§12.5, permis) et « contredire une consigne » (§12.5.1).
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const REFUS_EXPLICITES = ["application/json;q=0", "application/json;q=0, */*;q=1",
+  "APPLICATION/JSON;Q=0", "application/json;q=0.0, */*", "*/*;q=0", "application/*;q=0",
+  "application/json;q=0.000"];
+
+for (const accept of REFUS_EXPLICITES) {
+  test(`un refus EXPLICITE garde son 406 : accept=${accept}`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 406, "l'élargissement ne doit pas contredire un q=0 écrit par le client");
+  });
+}
+
+// La précédence de §12.5.1 : la plage la PLUS SPÉCIFIQUE l'emporte, pas la première rencontrée.
+const PRECEDENCE = [["*/*;q=0, application/json", 200], ["application/json, */*;q=0", 200],
+  ["*/*;q=0, application/*;q=1", 200], ["application/*;q=0, application/json;q=1", 200],
+  ["application/json;q=0.1", 200], ["application/json;q=abc", 200]];
+
+for (const [accept, attendu] of PRECEDENCE) {
+  test(`précédence des plages : accept=${accept} rend ${attendu}`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, attendu);
+  });
+}
+
+test("aucune écriture de l'Accept, refus compris, ne produit 401, 403 ni www-authenticate", async () => {
+  for (const accept of [...ACCEPTES, ...REFUS_EXPLICITES, "text/html", "garbage", "application/jsonp"]) {
+    const r = await poste("/mcp", accept);
+    assert.ok(![401, 403].includes(r.status), `garde-fou violé par accept=${accept} : ${r.status}`);
+    assert.equal(r.headers.get("www-authenticate"), null);
+  }
+});

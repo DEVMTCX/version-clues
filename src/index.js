@@ -101,17 +101,38 @@ function acceptSatisfaitLeSdk(a) {
   // Volontairement SANS normalisation : voir le bloc ci-dessus.
   return typeof a === "string" && a.includes("application/json") && a.includes("text/event-stream");
 }
-// Test volontairement GROSSIER, et c'est assumé : on ÉLARGIT seulement, jamais on ne restreint.
-// Il répond « ce client a-t-il une chance d'accepter du JSON ? », pas « l'accepte-t-il formellement ? ».
-// Donc `application/jsonp`, `x-application/json` ou même `application/json;q=0` passent — ce qui veut
-// dire qu'on leur sert du JSON alors qu'ils ne l'ont pas vraiment demandé. RFC 9110 §12.5 le permet
-// explicitement : quand aucune représentation n'est acceptable, le serveur PEUT ignorer l'en-tête et
-// répondre hors négociation de contenu. Sur un endpoint public qui doit rester joignable, servir vaut
-// mieux que refuser ; un analyseur de média exact n'apporterait ici que des 406 de plus.
+// « Ce client accepte-t-il du JSON ? » — en respectant un REFUS EXPLICITE.
+//
+// Il faut distinguer deux situations que RFC 9110 traite différemment, et que la première version de
+// ce code confondait :
+//   • §12.5 — quand AUCUNE représentation n'est acceptable, le serveur PEUT ignorer l'en-tête et
+//     répondre hors négociation. C'est ce qui autorise à servir un client approximatif.
+//   • §12.5.1 — « a qvalue of 0 means "not acceptable" ». Un `application/json;q=0` n'est donc PAS un
+//     silence qu'on peut interpréter : c'est un refus que le client a écrit exprès.
+// Ce serveur n'a qu'UNE SEULE représentation, `application/json`. Un client qui écrit
+// `application/json;q=0, */*;q=1` demande « tout sauf du JSON » : il n'y a rien d'autre, et la réponse
+// honnête est 406, pas du JSON servi contre son gré.
+//
+// On applique donc la précédence de §12.5.1 : la plage la PLUS SPÉCIFIQUE qui couvre application/json
+// l'emporte (`application/json` > `application/*` > `*/*`), et c'est son q qui décide.
+// Hors de ce cas, le test reste volontairement large : on ÉLARGIT, jamais on ne restreint.
 function accepteLeJson(a) {
   const v = enMinuscules(a);
   if (v === null || v.trim() === "") return true; // absent ⇒ tout type est acceptable
-  return v.includes("*/*") || v.includes("application/*") || v.includes("application/json");
+  let meilleur = null; // [spécificité, q] — spécificité 3 = exact, 2 = application/*, 1 = */*
+  for (const partie of v.split(",")) {
+    const [plage, ...params] = partie.split(";").map((x) => x.trim());
+    const spec = plage === "application/json" ? 3 : plage === "application/*" ? 2 : plage === "*/*" ? 1 : 0;
+    if (spec === 0) continue;
+    const pq = params.find((p) => p.startsWith("q="));
+    const q = pq ? Number.parseFloat(pq.slice(2)) : 1;
+    const qv = Number.isFinite(q) ? q : 1; // un q illisible n'est pas un refus
+    if (meilleur === null || spec > meilleur[0]) meilleur = [spec, qv];
+  }
+  if (meilleur !== null) return meilleur[1] > 0;
+  // Aucune plage reconnue : on retombe sur le test grossier, qui ne fait qu'élargir
+  // (`application/jsonp` et consorts passent — servir vaut mieux que refuser, §12.5).
+  return v.includes("application/json");
 }
 function avecAcceptElargi(request) {
   const a = request.headers.get("accept");
