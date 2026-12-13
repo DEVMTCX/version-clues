@@ -64,11 +64,21 @@ async function handle(request) {
   const { pathname } = new URL(request.url);
 
   if (pathname === "/api/mcp" || pathname === "/api/mcp/" || pathname === "/mcp" || pathname === "/mcp/") {
-    // GET/HEAD sur un endpoint MCP sans état → 405 (spec MCP ; pas de flux SSE inactif coupé à 300 s).
-    if (request.method === "GET" || request.method === "HEAD") {
+    // Transport MCP SANS ÉTAT : seul POST porte du protocole. Tout autre verbe reçoit le MÊME 405,
+    // avec le MÊME `allow`, au lieu d'entrer dans le transport du SDK. Trois raisons, constatées :
+    //   — GET/HEAD : 405 délibéré (évite un flux SSE inactif coupé à 300 s par Vercel) ;
+    //   — DELETE : le SDK rendait 200 sur un corps vide alors qu'il n'y a RIEN à clore — ce serveur
+    //     n'émet aucun `Mcp-Session-Id`. Un 200 sans authentification sur un verbe de suppression se
+    //     lit comme un point de mutation ouvert. La spec 2025-06-18 permet explicitement le 405
+    //     (« The server MAY respond to this request with HTTP 405 Method Not Allowed, indicating
+    //     that the server does not allow clients to terminate sessions ») et le draft, qui a retiré
+    //     les sessions, le prescrit pour un DELETE venant d'un client plus ancien ;
+    //   — PUT/PATCH/OPTIONS : le SDK annonçait `allow: GET, POST, DELETE`, ce qui contredisait notre
+    //     405 sur GET. Un seul `allow: POST` dit la vérité sur ce qui est réellement accepté.
+    // POST reste PUBLIC, sans AUCUNE authentification : garde-fou inviolable, rien ici n'y touche.
+    if (request.method !== "POST") {
       return secure(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", "content-type": "text/plain; charset=utf-8" } }));
     }
-    if (request.method !== "POST") return handleMcp(request);
     // Télémétrie d'usage (via waitUntil, ZÉRO PII) : méthode JSON-RPC lue sur une COPIE du corps,
     // émise APRÈS la réponse, jamais bloquante. No-op si l'env d'ingestion est absent.
     let rpc = null;
