@@ -130,3 +130,52 @@ test("rien d'illisible : le comportement d'origine est intact", () => {
   assert.deepEqual(r.ignored, []);
   assert.match(r.message, /no further evidence is needed/i);
 });
+
+// ── Deux défauts trouvés par la couche adverse DANS le correctif ci-dessus, le 2026-12-13.
+// Ils ne faussaient pas le verdict — `done` et `inputs_complete` restaient honnêtes — mais ils
+// mentaient sur la CAUSE et sur l'AMPLEUR, dans le correctif même dont la thèse est
+// « plus rien n'est écarté en silence ». Un diagnostic faux envoie corriger la mauvaise chose.
+
+test("le message nomme le VRAI motif, pas « not readable » pour tout", () => {
+  // 65 signaux parfaitement lisibles : les 5 derniers sont écartés par le plafond, pas illisibles.
+  const expects = {};
+  for (let i = 1; i <= 65; i++) expects["s" + i] = i % 2 ? "yes" : "no";
+  const r = evidencePlan({ hypotheses: [{ id: "h", expects }], known: { s1: "yes" } });
+  assert.ok(
+    !/not readable as a yes\/no signal/.test(r.message),
+    "aucune de ces valeurs n'est illisible : le message ne doit pas le prétendre",
+  );
+  assert.match(r.message, /signal past the 60-signal cap/, "il doit nommer le vrai motif");
+  assert.deepEqual(Object.keys(r.ignored_reasons), ["SIGNAL_CAP_EXCEEDED"]);
+  assert.equal(r.inputs_complete, false);
+});
+
+test("la liste des entrées refusées ne se tronque plus en silence", () => {
+  const known = {};
+  for (let i = 1; i <= 45; i++) known["k" + i] = "peut-être";
+  const r = evidencePlan({ hypotheses: [{ id: "A", expects: { a: "yes" } }], known });
+  assert.equal(r.ignored_total, 45, "le total annoncé doit être le VRAI nombre de refus");
+  assert.equal(r.ignored_listed, 40, "la liste reste bornée pour la taille de la réponse");
+  assert.equal(r.ignored.length, 40);
+  assert.equal(r.ignored_truncated, true, "et la troncature doit être déclarée, comme counts_complete");
+  assert.match(r.message, /^45 inputs/, "le message doit annoncer 45, jamais 40");
+  assert.match(r.message, /first 40 of them/);
+});
+
+test("un nom tronqué n'est pas présenté comme une entrée écartée", () => {
+  // La troncature GARDE l'entrée ; elle expose à une collision. Dire « computed WITHOUT them »
+  // serait faux, puisque le signal a bel et bien été utilisé.
+  const r = evidencePlan({ hypotheses: [{ id: "A", expects: { ["s".repeat(95)]: "yes" } }], known: {} });
+  assert.equal(r.ignored_total, 1);
+  assert.match(r.message, /cut to fit/, "le message doit parler de collision, pas de rejet");
+  assert.ok(!/computed WITHOUT/.test(r.message));
+  assert.equal(r.inputs_complete, false, "une collision possible rend la lecture incomplète");
+});
+
+test("lecture propre : aucun champ de diagnostic ne vient polluer la réponse", () => {
+  const r = evidencePlan({ hypotheses: [{ id: "A", expects: { d: "yes" } }], known: { d: "yes" } });
+  assert.equal(r.ignored_total, 0);
+  assert.equal(r.ignored_truncated, false);
+  assert.deepEqual(r.ignored_reasons, {});
+  assert.equal(r.done, true);
+});

@@ -19,6 +19,25 @@ const MAX_MARKERS = 200;  // versionFingerprint : marqueurs max par observation
 const MAX_MARKER_LEN = 200;
 const MAX_HYP = 60, MAX_SIG = 60; // evidencePlan
 const MAX_IGNORES = 40;   // entrées refusées rendues en clair (borne la taille de la réponse)
+
+// Libellé lisible de chaque motif de refus, pour que le message dise la VRAIE cause.
+const LIBELLE_MOTIF = {
+  UNREADABLE_VALUE: "not readable as a yes/no signal",
+  BLANK_SIGNAL_NAME: "blank signal name",
+  DUPLICATE_HYPOTHESIS_ID: "duplicate hypothesis id",
+  SIGNAL_CAP_EXCEEDED: `signal past the ${MAX_SIG}-signal cap`,
+  HYPOTHESIS_CAP_EXCEEDED: `hypothesis past the ${MAX_HYP}-hypothesis cap`,
+  HYPOTHESIS_NOT_AN_OBJECT: "entry that is not an object",
+  HYPOTHESIS_WITHOUT_ID: "hypothesis with no id",
+  SIGNAL_NAME_TRUNCATED: `signal name cut to ${MAX_ID} characters`,
+  HYPOTHESIS_ID_TRUNCATED: `hypothesis id cut to ${MAX_ID} characters`,
+};
+// Motifs qui ÉCARTENT réellement l'entrée. Les deux troncatures de nom, elles, gardent l'entrée
+// mais exposent à une collision : elles rendent la lecture incomplète sans rien jeter.
+const MOTIFS_ECARTANTS = new Set([
+  "UNREADABLE_VALUE", "BLANK_SIGNAL_NAME", "DUPLICATE_HYPOTHESIS_ID",
+  "SIGNAL_CAP_EXCEEDED", "HYPOTHESIS_CAP_EXCEEDED", "HYPOTHESIS_NOT_AN_OBJECT", "HYPOTHESIS_WITHOUT_ID",
+]);
 const MAX_FIELDS = 200;   // handoffAudit
 
 // ───────────────────────── Helpers communs ─────────────────────────
@@ -248,7 +267,15 @@ export function evidencePlan({ hypotheses, known } = {}) {
   // Rien n'est jamais écarté en silence : chaque entrée refusée est consignée ici et rendue
   // à l'appelant. Une lecture incomplète NE PEUT PAS conclure (voir inputs_complete / done).
   const ignores = [];
-  const noter = (o) => { if (ignores.length < MAX_IGNORES) ignores.push(o); };
+  const motifs = new Map();
+  let ignoresTotal = 0;
+  // Compte TOUT, y compris au-delà du plafond d'affichage : le nombre annoncé doit être le vrai,
+  // et les motifs résumés dans le message doivent couvrir les entrées que la liste ne montre pas.
+  const noter = (o) => {
+    ignoresTotal++;
+    motifs.set(o.reason, (motifs.get(o.reason) || 0) + 1);
+    if (ignores.length < MAX_IGNORES) ignores.push(o);
+  };
 
   const seen = new Set();
   const hyps = [];
@@ -334,8 +361,16 @@ export function evidencePlan({ hypotheses, known } = {}) {
   // Une entrée refusée peut à elle seule inverser le résultat : une observation illisible
   // laisse survivre une hypothèse que la preuve contredit. Tant qu'il en reste une,
   // le plan NE SE DÉCLARE PAS terminé, quel que soit le nombre d'hypothèses survivantes.
-  const inputsComplete = ignores.length === 0;
+  const inputsComplete = ignoresTotal === 0;
   const done = inputsComplete && possible.length <= 1;
+  const tronquee = ignoresTotal > ignores.length;
+  // Le message doit nommer les VRAIS motifs : dire « not readable » d'une valeur « yes » parfaitement
+  // lisible, écartée pour cause de plafond, contredirait la liste qu'il invite à consulter.
+  const resume = Array.from(motifs.entries())
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([r, n]) => `${n} × ${LIBELLE_MOTIF[r] || r}`)
+    .join("; ");
+  const ecartees = Array.from(motifs.entries()).filter(([r]) => MOTIFS_ECARTANTS.has(r)).reduce((n, [, c]) => n + c, 0);
   return {
     schema: "vc.evidence_plan/1",
     status: "OK",
@@ -345,8 +380,14 @@ export function evidencePlan({ hypotheses, known } = {}) {
     done,
     inputs_complete: inputsComplete,
     ignored: ignores,
+    ignored_total: ignoresTotal,
+    ignored_listed: ignores.length,
+    ignored_truncated: tronquee,
+    ignored_reasons: Object.fromEntries(motifs),
     message: !inputsComplete
-      ? `${ignores.length} input${ignores.length > 1 ? "s were" : " was"} not readable as a yes/no signal and ${ignores.length > 1 ? "were" : "was"} left out (see \`ignored\`). The surviving explanations below are computed WITHOUT them, so this plan is not conclusive: fix those inputs and run it again.`
+      ? `${ignoresTotal} input${ignoresTotal > 1 ? "s" : ""} could not be used as given (${resume})`
+        + (tronquee ? `; \`ignored\` lists the first ${ignores.length} of them, see \`ignored_total\` and \`ignored_reasons\` for the rest` : "; see `ignored`")
+        + `. ${ecartees > 0 ? "The surviving explanations below are computed WITHOUT the dropped inputs, so this plan is not conclusive" : "Names were cut to fit, so two inputs may have collided and this plan is not conclusive"}: fix those inputs and run it again.`
       : (done
         ? "One or zero explanations remain; no further evidence is needed to discriminate them."
         : (next.some((n) => n.discriminating)
