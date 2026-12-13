@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import handler from "../src/index.js";
+import handler, { CHEMINS_PUBLICS } from "../src/index.js";
 
 // Vaccin de non-régression du défaut constaté en production le 2026-12-13 :
 // HEAD rendait 404 sur les NEUF routes publiques, alors que le GET rendait 200.
@@ -127,17 +127,27 @@ test("un chemin INCONNU rend bien 404 pour tout verbe : le 405 ne doit pas débo
 // la liste `ROUTES` ci-dessus ne contient aucune variante à barre oblique finale.
 //
 // Le test ci-dessous épingle la RÈGLE, pas un instantané : il DÉDUIT l'ensemble servi en GET, puis
-// exige que l'ensemble qui rend 405 lui soit égal. Ajouter une page demain n'a donc rien à mettre à
-// jour ici ; seule une DIVERGENCE entre les deux branches peut le faire tomber.
+// exige que l'ensemble qui rend 405 lui soit égal.
+//
+// ⚠️ CORRIGÉ le 2026-12-13, le même jour que son écriture. La première version recopiait sa propre
+// liste `CANDIDATS`, et son commentaire promettait faussement qu'« ajouter une page demain n'a rien à
+// mettre à jour ici ». C'était faux : une page hors de cette liste lui était INVISIBLE. Mesuré par
+// mutation — une page servie par un retour anticipé dans la branche GET donnait
+//     GET /support 200 (allow absent) · PUT /support 404 · pendant que PUT /privacy donnait 405
+// c'est-à-dire mot pour mot le défaut de production visé, avec une suite à 238/238 VERTE.
+// La liste vient désormais de `CHEMINS_PUBLICS`, exportée par la source : le test ne peut plus
+// diverger du code, et la promesse du commentaire est enfin vraie.
 // ──────────────────────────────────────────────────────────────────────────────────────────────
 
-// Chemins servis ET quasi-manqués voisins : sans les seconds, l'égalité d'ensembles serait facile.
+// Quasi-manqués voisins : sans eux, l'égalité d'ensembles serait facile à satisfaire.
 // Les endpoints MCP sont exclus à dessein — ils ont leur propre 405, avec `allow: POST` (voir plus haut).
-const CANDIDATS = ["/", "/index.html", "/index.html/", "/privacy", "/privacy/", "/privacy//",
-  "/Privacy", "/terms", "/terms/", "/terms.html", "/icon.png", "/icon.png/", "/favicon.ico",
-  "/favicon.ico/", "/demo.gif", "/demo.gif/", "/health", "/health/", "/healthz",
-  "/.well-known/openai-apps-challenge", "/.well-known/openai-apps-challenge/",
-  "/.well-known/oauth-authorization-server", "/nexiste-pas-98765"];
+const QUASI_MANQUES = ["/index.html/", "/privacy//", "/Privacy", "/terms.html", "/icon.png/",
+  "/favicon.ico/", "/demo.gif/", "/health/", "/healthz",
+  "/.well-known/openai-apps-challenge/", "/.well-known/oauth-authorization-server",
+  "/nexiste-pas-98765"];
+
+// DÉRIVÉE de la source, jamais recopiée : c'est tout l'objet de la correction ci-dessus.
+const CANDIDATS = [...CHEMINS_PUBLICS, ...QUASI_MANQUES];
 
 // Pages que la fiche publique DÉCLARE : elles doivent être servies, sinon le test ci-dessous
 // passerait aussi avec deux ensembles VIDES — un piège de non-vacuité, pas une subtilité théorique :
@@ -183,4 +193,42 @@ test("barre oblique finale : admise sur les documents, refusée sur les fichiers
     assert.equal((await appel("GET", chemin)).status, 404, `« ${chemin} » ne veut rien dire : 404 voulu`);
     assert.equal((await appel("PUT", chemin)).status, 404, `« ${chemin} » n'existe pas : 404 des deux côtés`);
   }
+});
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// GARDE STRUCTURELLE — et il faut dire franchement pourquoi elle lit la SOURCE au lieu de sonder.
+//
+// Mesuré le 2026-12-13 : l'égalité d'ensembles ci-dessus, même avec `CANDIDATS` dérivée de
+// `CHEMINS_PUBLICS`, NE DÉTECTE PAS une page servie par un retour anticipé dans la branche GET —
+//     if (request.method === "GET" || request.method === "HEAD") {
+//       if (pathname === "/support") return secure(html("<h1>Support</h1>"), { csp: true });
+//                        ↑ sert 200, mais PUT /support rend 404 sans `Allow`
+// — parce qu'un tel chemin n'est dans AUCUNE énumération. Suite verte : 263/263. Exporter la liste
+// n'y change rien : la correction d'abord appliquée ce jour-là ne fermait pas ce trou, et le
+// commentaire qui l'annonçait était faux. C'est consigné ici plutôt que corrigé en silence.
+//
+// L'espace des chemins est infini : AUCUN test en boîte noire ne peut clore cette classe. L'invariant
+// n'est pas comportemental, il est STRUCTUREL — la branche GET ne doit servir QUE par `routePublique`,
+// puisque c'est cette même fonction que la branche 405 interroge. On épingle donc la structure, en
+// assumant que ce test casse si quelqu'un réécrit le gestionnaire : c'est exactement ce qu'on veut,
+// il faudra alors re-prouver l'invariant à la main.
+test("la branche GET ne sert AUCUN chemin hors de routePublique (garde structurelle)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+
+  const debut = src.indexOf('if (request.method === "GET" || request.method === "HEAD") {');
+  assert.notEqual(debut, -1,
+    "la branche GET/HEAD a été réécrite : re-prouver l'invariant à la main avant d'adapter ce test");
+  const appel = src.indexOf("routePublique(pathname)", debut);
+  assert.notEqual(appel, -1, "la branche GET n'interroge plus routePublique");
+
+  const avant = src.slice(debut, appel);
+  assert.ok(!/\breturn\b/.test(avant),
+    "un retour anticipé dans la branche GET sert un chemin que la branche 405 ignore : " +
+    "il rendrait 200 en GET et 404 sans `Allow` pour tout autre verbe, sans qu'aucun test ne bronche");
+
+  // Non-vacuité : sans cela, l'assertion passerait aussi si `debut` et `appel` étaient adjacents
+  // pour une raison étrangère à l'invariant.
+  assert.ok(avant.length > 0 && avant.includes("GET"),
+    "non-vacuité : la tranche analysée doit bien être la branche GET");
 });

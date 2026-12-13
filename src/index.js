@@ -104,10 +104,13 @@ function acceptSatisfaitLeSdk(a) {
 // « Ce client accepte-t-il du JSON ? » — en respectant un REFUS EXPLICITE.
 //
 // Il faut distinguer deux situations que RFC 9110 traite différemment, et que la première version de
-// ce code confondait :
-//   • §12.5 — quand AUCUNE représentation n'est acceptable, le serveur PEUT ignorer l'en-tête et
-//     répondre hors négociation. C'est ce qui autorise à servir un client approximatif.
-//   • §12.5.1 — « a qvalue of 0 means "not acceptable" ». Un `application/json;q=0` n'est donc PAS un
+// ce code confondait. ⚠️ Les deux renvois ci-dessous ont été FAUX dans ce fichier jusqu'au
+// 2026-12-13 (§12.5 et §12.5.1 au lieu de §12.4.1 et §12.4.2) : vérifiés depuis sur le texte publié,
+// titres de sections à l'appui — §12.4.1 « Absence », §12.4.2 « Quality Values », §12.5.1 « Accept ».
+//   • §12.4.1 — quand aucune représentation disponible n'est acceptable, « the origin server can
+//     either honor the header field by sending a 406 (Not Acceptable) response or disregard the
+//     header field ». Les DEUX branches sont conformes : la RFC n'impose rien ici.
+//   • §12.4.2 — « a qvalue of 0 means "not acceptable" ». Un `application/json;q=0` n'est donc PAS un
 //     silence qu'on peut interpréter : c'est un refus que le client a écrit exprès.
 // Ce serveur n'a qu'UNE SEULE représentation, `application/json`. Un client qui écrit
 // `application/json;q=0, */*;q=1` demande « tout sauf du JSON » : il n'y a rien d'autre, et la réponse
@@ -125,43 +128,66 @@ function accepteLeJson(a) {
     const spec = plage === "application/json" ? 3 : plage === "application/*" ? 2 : plage === "*/*" ? 1 : 0;
     if (spec === 0) continue;
     const pq = params.find((p) => p.startsWith("q="));
-    const q = pq ? Number.parseFloat(pq.slice(2)) : 1;
-    // Un q ne vaut comme CONSIGNE que s'il est à la fois LISIBLE et DANS LA PLAGE [0,1].
-    // Grammaire exacte — RFC 9110 §12.4.2, recopiée ligne à ligne :
+    // Un q ne vaut comme CONSIGNE que s'il est ÉCRIT DANS LA GRAMMAIRE. Rien d'autre ne sépare une
+    // préférence d'un construct invalide — et surtout pas une borne numérique, voir plus bas.
+    //
+    // Grammaire, recopiée du texte publié (RFC 9110 §12.4.2, ligne 5363 ; sha256 du .txt vérifié
+    // 21c1cdce…47232a) :
     //     qvalue = ( "0" [ "." 0*3DIGIT ] )
     //            / ( "1" [ "." 0*3("0") ] )
-    // Noter la SECONDE branche : après « 1. » la grammaire n'admet que des ZÉROS. `1.5`, `2` et `-1`
-    // en sont donc absents exactement comme `abc`, et le même paragraphe borne le poids « in the
-    // range 0 through 1 ». (Attention au piège : une ABNF de mémoire où la seconde branche serait
-    // elle aussi `0*3DIGIT` rendrait `1.5` légal — elle ne l'est pas, vérifié dans le texte publié.)
+    // La SECONDE branche n'admet que des ZÉROS après « 1. ». `1.5`, `2` et `-1` en sont donc absents
+    // exactement comme `abc`. ⚠️ Piège : une ABNF de mémoire où la seconde branche serait elle aussi
+    // `0*3DIGIT` rendrait `1.5` légal. Elle ne l'est pas.
     //
-    // POURQUOI L'ILLISIBLE ET LE HORS-BORNE REÇOIVENT LE MÊME TRAITEMENT : ce sont deux formes d'un
-    // SEUL et même défaut — un construct invalide, sur lequel le client n'a exprimé AUCUNE préférence
-    // lisible. §2.4 (Error Handling) autorise d'en « recover a usable protocol element from an
-    // invalid construct », et l'élément utilisable que désigne §12.4.2 est le poids par défaut :
-    // « If no "q" parameter is present, the default weight is 1 ». Les séparer serait arbitraire.
-    // C'ÉTAIT LE DÉFAUT, mesuré en production le 2026-12-13 : `*/*;q=-1` rendait 406 — parseFloat en
-    // fait -1, un nombre fini, donc retenu tel quel comme un refus — pendant que `q=abc`, `q=1.5` et
-    // `q=2`, tout aussi malformés, rendaient 200. Un seul des quatre était puni, et du verdict le
-    // plus sévère qui soit sur un endpoint qui doit rester joignable sans authentification.
+    // POURQUOI UNE GRAMMAIRE ET NON UNE BORNE — c'est le défaut que la borne avait laissé passer,
+    // mesuré le 2026-12-13 : `Number.parseFloat` est un analyseur de PRÉFIXE, et en IEEE-754 `-0 >= 0`
+    // vaut `true`. Un test `q >= 0 && q <= 1` laissait donc `-0`, `-0.0` et `0abc` traverser, puis
+    // `qv > 0` les condamnait — trois valeurs malformées punies du verdict le plus sévère qui soit sur
+    // un endpoint qui doit rester joignable sans authentification, pendant que `q=abc`, `q=1.5` et
+    // `q=2`, tout aussi malformées, passaient. La première passe n'avait fermé QU'UN cas sur quatre.
+    // L'expression régulière ferme la classe entière, `+0`, `0e0`, `.0`, `00` et `q= 0` compris.
     //
-    // Borne SEULEMENT, jamais le nombre de décimales — à dessein : `q=0.0000` a beau sortir de la
-    // grammaire (quatre chiffres), c'est un zéro que le client a écrit sans ambiguïté, et le lire
-    // comme « pas de préférence » contredirait le refus qu'il exprime. Un q=0 LISIBLE reste donc
-    // toujours un refus : voir le bloc ci-dessus, et §12.4.3 qui le confirme — « By sending
-    // Accept: */*;q=0, clients can explicitly request a 406 (Not Acceptable) response ».
-    const qv = Number.isFinite(q) && q >= 0 && q <= 1 ? q : 1;
+    // Un construct invalide vaut « aucune préférence lisible », donc le poids par défaut : §12.4.2,
+    // « If no "q" parameter is present, the default weight is 1 ».
+    //
+    // DÉLIBÉRÉ, et contraire à la lettre de la grammaire : `q=0.0000` (quatre décimales) en sort,
+    // pourtant on le lit comme un refus. C'est un zéro que le client a écrit sans ambiguïté ; le lire
+    // comme « pas de préférence » contredirait ce qu'il exprime. La grammaire sert ici à distinguer le
+    // lisible de l'illisible, pas à compter les décimales.
+    const brut = pq ? pq.slice(2) : null;
+    const qv = brut !== null && /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(brut) ? Number(brut) : 1;
     if (meilleur === null || spec > meilleur[0]) meilleur = [spec, qv];
   }
   if (meilleur !== null) return meilleur[1] > 0;
   // Aucune plage reconnue : on retombe sur le test grossier, qui ne fait qu'élargir
-  // (`application/jsonp` et consorts passent — servir vaut mieux que refuser, §12.5).
+  // (`application/jsonp` et consorts passent — §12.1 : « sending a response that doesn't conform to
+  // the user agent's preferences is better than sending a 406 (Not Acceptable) response »).
   return v.includes("application/json");
 }
+// Rend la requête à passer au transport, ou `null` quand le client a écrit un refus qu'on honore.
+//
+// ORDRE CRITIQUE — le refus se lit AVANT le court-circuit du SDK, et l'inverse était un défaut
+// mesuré le 2026-12-13 : `acceptSatisfaitLeSdk` ne fait qu'un test de sous-chaînes, donc
+// « application/json;q=0, text/event-stream » le satisfaisait et sortait d'ici intact, le SDK
+// l'acceptait, et le serveur rendait 200 — 26 écritures d'un refus lisible échappaient ainsi au
+// contrôle du q. Le fait qui tranche : la MÊME requête à la casse près recevait deux verdicts
+// opposés (200 en minuscules, 406 en majuscules), ce qui défaisait la normalisation de casse que
+// `accepteLeJson` applique précisément au nom de §8.3.1.
+//
+// POURQUOI ON HONORE LE REFUS — et il faut être exact sur le motif, parce que la RFC ne l'impose
+// PAS. §12.4.1 : le serveur « can either honor the header field by sending a 406 (Not Acceptable)
+// response or disregard the header field ». §12.1 va même plus loin : « sending a response that
+// doesn't conform to the user agent's preferences is better than sending a 406 ». Et §12.4.3 dit
+// qu'un client qui envoie `*/*;q=0` « can explicitly request a 406 … but they still need to be able
+// to handle a different response since the server is allowed to ignore » ce refus.
+// Donc les deux branches sont conformes, et ce n'est PAS la conformité qui décide ici : c'est la
+// COHÉRENCE. Un serveur qui rend 200 ou 406 pour le même en-tête selon sa capitalisation a tort,
+// quelle que soit la branche qu'on préfère. On choisit d'honorer parce que §12.4.3 dit que c'est
+// exactement ce que le client demande en écrivant q=0 — et on l'honore PARTOUT, sans exception.
 function avecAcceptElargi(request) {
   const a = request.headers.get("accept");
+  if (!accepteLeJson(a)) return null;
   if (acceptSatisfaitLeSdk(a)) return request;
-  if (!accepteLeJson(a)) return request;
   const entetes = new Headers(request.headers);
   entetes.set("accept", "application/json, text/event-stream");
   return new Request(request, { headers: entetes });
@@ -181,6 +207,17 @@ function avecAcceptElargi(request) {
 // rien dire. L'ensemble servi en GET et l'ensemble qui rend 405 sont par construction identiques,
 // puisque les deux branches interrogent cette même fonction : aucune page ne peut se déclarer
 // absente d'un côté et présente de l'autre.
+// SOURCE DE VÉRITÉ UNIQUE de l'ensemble servi, exportée pour que le test ne puisse plus en diverger.
+// Raison mesurée le 2026-12-13 : le vaccin recopiait sa propre liste de chemins candidats, donc une
+// page ajoutée hors de cette liste lui était INVISIBLE. Une mutation réaliste — une page servie par un
+// retour anticipé dans la branche GET, avant l'appel à `routePublique` — reproduisait alors mot pour
+// mot le défaut que toute cette lignée de commits visait (GET 200, PUT 404 sans `Allow`), suite VERTE.
+// Désormais le test dérive ses candidats d'ici : ajouter une page la fait entrer dans le vaccin seule.
+export const CHEMINS_PUBLICS = Object.freeze([
+  "/privacy", "/privacy/", "/terms", "/terms/", "/", "/index.html",
+  "/icon.png", "/favicon.ico", "/demo.gif", "/.well-known/openai-apps-challenge", "/health",
+]);
+
 function routePublique(pathname, construire = true) {
   const rep = (f) => (construire ? f() : true);
   if (pathname === "/privacy" || pathname === "/privacy/") return rep(() => secure(html(PRIVACY_HTML), { csp: true, frame: false }));
@@ -221,6 +258,12 @@ async function handle(request) {
     // L'élargissement de l'`Accept` se fait AVANT toute lecture du corps : construire une Request à
     // partir d'une autre lui prend son corps, donc la requête d'origine ne doit plus servir ensuite.
     const requete = avecAcceptElargi(request);
+    // `null` = le client a écrit un refus lisible (q=0 sur le seul type qu'on sait produire). On le
+    // rend nous-mêmes, parce que le SDK, lui, ne lit pas le q et accepterait. 406 n'est PAS un défi
+    // d'authentification : le garde-fou « public sans auth » reste entier.
+    if (requete === null) {
+      return secure(new Response("Not Acceptable", { status: 406, headers: { "content-type": "text/plain; charset=utf-8" } }));
+    }
     // Télémétrie d'usage (via waitUntil, ZÉRO PII) : méthode JSON-RPC lue sur une COPIE du corps,
     // émise APRÈS la réponse, jamais bloquante. No-op si l'env d'ingestion est absent.
     let rpc = null;

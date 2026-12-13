@@ -269,3 +269,97 @@ test("GARDE-FOU — un q hors borne ne produit jamais 401, 403 ni www-authentica
     }
   }
 });
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ajout du 2026-12-13, SECONDE passe — deux défauts que la première correction avait laissés, et
+// qu'une passe adverse a trouvés alors que la suite était à 238/238 verte.
+//
+// (1) LA BORNE NUMÉRIQUE NE SUFFISAIT PAS. `Number.parseFloat` est un analyseur de PRÉFIXE, et en
+//     IEEE-754 `-0 >= 0` vaut `true`. Un test `q >= 0 && q <= 1` laissait donc passer `-0`, `-0.0` et
+//     `0abc`, que `qv > 0` condamnait ensuite. Trois valeurs malformées restaient punies d'un 406 :
+//     la première passe n'avait fermé QU'UN cas sur quatre, alors que son commit disait l'inverse.
+//     C'est la grammaire de §12.4.2 qui tranche, pas une borne.
+// (2) LE REFUS ÉTAIT ESCAMOTÉ SUR LA MOITIÉ DE L'ESPACE D'ENTRÉE. `acceptSatisfaitLeSdk` ne fait
+//     qu'un test de sous-chaînes et était consulté EN PREMIER : « application/json;q=0,
+//     text/event-stream » le satisfaisait, sortait intact, et le SDK rendait 200. Le fait qui
+//     tranche : la MÊME requête à la casse près recevait deux verdicts opposés.
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// Hors grammaire §12.4.2 — `qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )`.
+// Aucune de ces écritures n'est une consigne lisible, donc aucune ne peut valoir refus.
+const Q_MALFORME = ["application/json;q=-0", "application/json;q=-0.0", "application/json;q=-0.000",
+  "*/*;q=-0", "application/*;q=-0", "application/json;q=0abc", "application/json;q=+0",
+  "application/json;q=0e0", "application/json;q=.0", "application/json;q=00",
+  "application/json;q= 0", "*/*;q=0abc"];
+
+for (const accept of Q_MALFORME) {
+  test(`hors grammaire §12.4.2, donc pas un refus : accept=${accept} rend 200`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 200,
+      "une borne numérique laissait passer -0 (car -0 >= 0 est vrai) et 0abc (parseFloat lit un " +
+      "préfixe) : seule la grammaire sépare une consigne d'un construct invalide");
+  });
+}
+
+test("toutes les écritures malformées reçoivent le MÊME verdict, sans exception", async () => {
+  // La règle n'est pas « 200 » : c'est « même défaut, même traitement ». On compare donc les
+  // écritures entre elles plutôt que de figer un nombre, pour que le test survive à un changement
+  // délibéré de politique tout en interdisant une politique INCOHÉRENTE.
+  const reference = (await poste("/mcp", "application/json;q=abc")).status;
+  for (const accept of Q_MALFORME) {
+    assert.equal((await poste("/mcp", accept)).status, reference,
+      `« ${accept} » et « application/json;q=abc » sont malformées pareillement : verdicts divergents`);
+  }
+});
+
+// La contrepartie : borner ne doit RIEN concéder sur un refus que le client écrit lisiblement.
+// `q=0.0000` sort de la grammaire (quatre décimales) et reste pourtant un refus — choix DÉLIBÉRÉ,
+// documenté dans src/index.js : la grammaire sert à distinguer le lisible de l'illisible, pas à
+// compter les décimales.
+for (const accept of ["application/json;q=0", "application/json;q=0.0", "application/json;q=0.000",
+  "application/json;q=0.0000", "*/*;q=0", "application/*;q=0"]) {
+  test(`un refus LISIBLE garde son 406 : accept=${accept}`, async () => {
+    assert.equal((await poste("/mcp", accept)).status, 406);
+  });
+}
+
+// Le court-circuit du SDK ne doit plus soustraire un refus au contrôle du q.
+const REFUS_QUE_LE_SDK_ACCEPTERAIT = [
+  "application/json;q=0, text/event-stream",
+  "text/event-stream, application/json;q=0",
+  "application/json;q=0.000, text/event-stream",
+  "application/json;q=0, text/event-stream;q=1",
+];
+
+for (const accept of REFUS_QUE_LE_SDK_ACCEPTERAIT) {
+  test(`un refus écrit est honoré MÊME quand le SDK accepterait l'en-tête tel quel : ${accept}`, async () => {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 406,
+      "`acceptSatisfaitLeSdk` ne lit pas le q : consulté en premier, il laissait passer ce refus");
+    // Le garde-fou reste entier : 406 n'est pas un défi d'authentification.
+    assert.equal(r.headers.get("www-authenticate"), null);
+    assert.notEqual(r.status, 401);
+    assert.notEqual(r.status, 403);
+  });
+}
+
+test("la casse ne change JAMAIS le verdict d'un refus (RFC 9110 §8.3.1)", async () => {
+  // C'est le fait qui a tranché le constat : la même requête recevait 200 en minuscules et 406 en
+  // majuscules, ce qui défaisait la normalisation de casse appliquée au nom de §8.3.1.
+  for (const accept of [...REFUS_QUE_LE_SDK_ACCEPTERAIT, "application/json;q=0", "*/*;q=0"]) {
+    const bas = await poste("/mcp", accept.toLowerCase());
+    const haut = await poste("/mcp", accept.toUpperCase());
+    assert.equal(bas.status, haut.status,
+      `« ${accept} » : verdict dépendant de la capitalisation (${bas.status} vs ${haut.status})`);
+  }
+});
+
+test("un client légitime n'est jamais touché par ces règles", async () => {
+  // Non-vacuité : les deux en-têtes que ChatGPT et Claude envoient réellement doivent passer, sinon
+  // tout ce qui précède pourrait être satisfait par un serveur qui refuse tout le monde.
+  for (const accept of ["application/json, text/event-stream", "text/event-stream, application/json",
+    "APPLICATION/JSON, TEXT/EVENT-STREAM", null, "*/*"]) {
+    const r = await poste("/mcp", accept);
+    assert.equal(r.status, 200, `un client légitime (accept=${accept}) doit être servi`);
+  }
+});
