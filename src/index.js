@@ -6,6 +6,18 @@
 // 405 sur tout verbe non-POST qui atteint l'application sur un endpoint MCP — le POST, lui, reste
 // public et sans aucune authentification. (Un verbe inconnu, p. ex. FOO, est refusé plus haut par la
 // plateforme Vercel, qui rend 405 sans en-tête `allow` : ce code n'est jamais invoqué pour lui.)
+//
+// DEUX ÉCARTS ASSUMÉS, documentés ici pour que personne ne les « répare » par accident :
+//  1. Validation de l'en-tête `Origin` — la spec MCP 2025-06-18 en fait un MUST, et ce serveur ne la
+//     fait PAS. Le seul mécanisme du SDK (`allowedOrigins` + `enableDnsRebindingProtection`) répond
+//     403, ce que le garde-fou ci-dessus interdit. Les deux exigences sont en contradiction frontale
+//     et c'est le garde-fou qui l'emporte : un 403 sur /mcp ferait tomber la fiche publique, alors
+//     que l'exposition réelle est nulle en pratique (voir le point 2). Décision de la propriétaire.
+//  2. Aucun en-tête CORS n'est émis, VOLONTAIREMENT. C'est précisément ce qui neutralise le point 1 :
+//     sans `access-control-allow-origin`, aucune page tierce ne peut LIRE la réponse, donc le
+//     scénario de reliaison DNS que la validation d'`Origin` protège n'aboutit pas. Ajouter CORS
+//     ouvrirait l'exposition que l'absence de validation d'`Origin` ne saurait pas défendre.
+//     ChatGPT et Claude se connectent serveur-à-serveur : CORS ne leur sert à rien.
 // Le flux de transport MCP n'est JAMAIS enveloppé (réponse byte-identique pour le scan des répertoires).
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -42,6 +54,33 @@ async function handleMcp(request) {
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);
+}
+
+// ── En-tête `Accept` : on ÉLARGIT, jamais on ne restreint.
+// Ce transport tourne en mode JSON (`enableJsonResponse: true`) : vérifié dans le SDK, TOUTE réponse
+// à un POST sort en `application/json` et ce serveur n'émet JAMAIS de `text/event-stream`. Or le SDK
+// refuse 406 tout client dont l'`Accept` ne contient pas LITTÉRALEMENT les deux types — c'est une
+// comparaison de sous-chaîne, générique, pensée pour le mode SSE. Conséquence mesurée en production :
+// `*/*` (le défaut de curl et de beaucoup de bibliothèques HTTP) et un `Accept` absent étaient
+// refusés 406 sur un endpoint qui doit rester joignable SANS authentification — un scanneur de
+// répertoire sondant avec ses en-têtes par défaut en concluait que le service était cassé.
+// RFC 9110 §12.5.1 : une requête sans `Accept` équivaut à `Accept: */*`.
+// Un `Accept` qui satisfait déjà le SDK n'est PAS touché : la requête passe telle quelle. Un client
+// qui refuse réellement le JSON (p. ex. `Accept: text/html`) reste refusé par le SDK, à dessein.
+function acceptSatisfaitLeSdk(a) {
+  return typeof a === "string" && a.includes("application/json") && a.includes("text/event-stream");
+}
+function accepteLeJson(a) {
+  if (a === null || a.trim() === "") return true; // absent ⇒ tout type est acceptable
+  return a.includes("*/*") || a.includes("application/*") || a.includes("application/json");
+}
+function avecAcceptElargi(request) {
+  const a = request.headers.get("accept");
+  if (acceptSatisfaitLeSdk(a)) return request;
+  if (!accepteLeJson(a)) return request;
+  const entetes = new Headers(request.headers);
+  entetes.set("accept", "application/json, text/event-stream");
+  return new Request(request, { headers: entetes });
 }
 
 // Pages et fichiers statiques publics. Rend la réponse, ou null si le chemin n'existe pas.
@@ -82,13 +121,16 @@ async function handle(request) {
     if (request.method !== "POST") {
       return secure(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", "content-type": "text/plain; charset=utf-8" } }));
     }
+    // L'élargissement de l'`Accept` se fait AVANT toute lecture du corps : construire une Request à
+    // partir d'une autre lui prend son corps, donc la requête d'origine ne doit plus servir ensuite.
+    const requete = avecAcceptElargi(request);
     // Télémétrie d'usage (via waitUntil, ZÉRO PII) : méthode JSON-RPC lue sur une COPIE du corps,
     // émise APRÈS la réponse, jamais bloquante. No-op si l'env d'ingestion est absent.
     let rpc = null;
-    try { rpc = JSON.parse(await request.clone().text()); } catch { /* corps non-JSON */ }
-    const response = await handleMcp(request); // réponse de transport MCP : JAMAIS enveloppée
+    try { rpc = JSON.parse(await requete.clone().text()); } catch { /* corps non-JSON */ }
+    const response = await handleMcp(requete); // réponse de transport MCP : JAMAIS enveloppée
     // waitUntil n'a de contexte qu'en exécution Vercel ; hors contexte (tests locaux) on avale tout.
-    try { waitUntil(emitUsage(request, rpc).catch(() => {})); } catch { /* hors contexte Vercel */ }
+    try { waitUntil(emitUsage(requete, rpc).catch(() => {})); } catch { /* hors contexte Vercel */ }
     return response;
   }
 
@@ -99,6 +141,13 @@ async function handle(request) {
   if (request.method === "GET" || request.method === "HEAD") {
     const reponse = routePublique(pathname);
     if (reponse) return request.method === "HEAD" ? sansCorps(reponse) : reponse;
+  } else if (routePublique(pathname)) {
+    // La page EXISTE, c'est le verbe qui ne convient pas : 405 avec `Allow`, et non 404.
+    // RFC 9110 §15.5.6 : « The origin server MUST generate an Allow header field in a 405 response ».
+    // Répondre 404 ici faisait passer une page déclarée dans la fiche pour inexistante dès qu'on la
+    // sondait autrement qu'en GET. On interroge routePublique() plutôt que de redéclarer la liste des
+    // chemins : une seule source de vérité, qui ne peut pas dériver.
+    return secure(new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } }));
   }
   return secure(json({ error: "not_found" }, 404));
 }

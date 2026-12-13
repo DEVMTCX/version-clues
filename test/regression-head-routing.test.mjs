@@ -84,8 +84,23 @@ test("un chemin inconnu rend toujours 404, en GET comme en HEAD", async () => {
   }
 });
 
-test("un verbe non géré sur une page publique rend 404, comportement inchangé", async () => {
-  for (const methode of ["PUT", "DELETE"]) {
-    assert.equal((await appel(methode, "/privacy")).status, 404);
+// Corrigé le 2026-12-13 : ce test épinglait auparavant un 404, qui était le défaut lui-même.
+// Une page qui EXISTE ne doit pas se faire passer pour absente parce qu'on la sonde autrement
+// qu'en GET — RFC 9110 §15.5.6 exige en plus un en-tête `Allow` sur tout 405.
+for (const chemin of ROUTES) {
+  test(`un mauvais verbe sur ${chemin} rend 405 avec \`Allow\`, et non 404`, async () => {
+    for (const methode of ["PUT", "DELETE", "PATCH", "OPTIONS", "POST"]) {
+      const r = await appel(methode, chemin);
+      assert.equal(r.status, 405, `${methode} ${chemin} : une page existante ne doit jamais rendre 404`);
+      assert.equal(r.headers.get("allow"), "GET, HEAD");
+    }
+  });
+}
+
+test("un chemin INCONNU rend bien 404 pour tout verbe : le 405 ne doit pas déborder", async () => {
+  for (const methode of ["GET", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS", "POST"]) {
+    const r = await appel(methode, "/nexiste-pas-98765");
+    assert.equal(r.status, 404, `${methode} sur un chemin inconnu doit rester 404, pas 405`);
+    assert.equal(r.headers.get("allow"), null);
   }
 });
