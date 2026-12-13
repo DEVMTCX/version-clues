@@ -33,9 +33,14 @@ const poste = (chemin, accept) => {
 };
 
 // `null` = aucun en-tête Accept du tout.
+// Les formes en MAJUSCULES et en casse mixte sont là à dessein : RFC 9110 §8.3.1 rend le type et
+// le sous-type INSENSIBLES À LA CASSE. Sans normalisation, `APPLICATION/JSON` — parfaitement légal —
+// restait refusé 406, et la promesse « on élargit quelle que soit l'écriture » dépassait le code.
 const ACCEPTES = [null, "*/*", "application/json", "application/*", "*/*;q=0.8",
                   "application/json, text/event-stream", "text/event-stream, application/json",
-                  "application/json;q=0.9, */*;q=0.1"];
+                  "application/json;q=0.9, */*;q=0.1",
+                  "APPLICATION/JSON", "Application/Json", "APPLICATION/*",
+                  "TEXT/EVENT-STREAM, APPLICATION/JSON", "Application/JSON, Text/Event-Stream"];
 
 for (const chemin of MCP) {
   for (const accept of ACCEPTES) {
@@ -104,5 +109,48 @@ test("DÉCISION — aucun en-tête CORS n'est servi, même avec un Origin de nav
         `« ${cle} » est apparu : lire la note « DEUX ÉCARTS ASSUMÉS » de src/index.js avant d'ajouter CORS`);
     }
     assert.equal(r.status, 200, "un Origin tiers ne doit PAS faire refuser la requête côté serveur");
+  }
+});
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ajouts du 2026-12-13, après une passe adverse : le test « DÉCISION — aucun en-tête CORS » ne
+// tenait PAS la contrepartie que le bloc normatif de src/index.js lui confie. Ce bloc assume de ne
+// PAS valider `Origin` (un MUST de la spec MCP) et charge ce test d'épingler l'absence de CORS dans
+// le temps — or il n'épinglait que le POST. Le PRÉ-VOL `OPTIONS`, qui est la vraie barrière du
+// navigateur, n'était couvert nulle part : un futur `access-control-allow-origin` sur le pré-vol
+// serait passé avec une suite verte.
+// ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const ORIGINE_TIERCE = "https://evil.example.com";
+
+for (const chemin of MCP) {
+  test(`DÉCISION — le PRÉ-VOL OPTIONS ${chemin} ne sert AUCUN en-tête CORS`, async () => {
+    const r = await handler.fetch(new Request("https://version-clues.vercel.app" + chemin, {
+      method: "OPTIONS",
+      headers: { origin: ORIGINE_TIERCE, "access-control-request-method": "POST",
+                 "access-control-request-headers": "content-type" },
+    }));
+    const cors = [...r.headers.keys()].filter((k) => k.startsWith("access-control-"));
+    assert.deepEqual(cors, [], `le pré-vol ne doit rien concéder : ${cors.join(", ")}`);
+    assert.equal(r.headers.get("access-control-allow-origin"), null);
+    // Et le garde-fou public reste intact : jamais 401/403 sur un endpoint sans authentification.
+    assert.ok(![401, 403].includes(r.status), `statut interdit par le garde-fou : ${r.status}`);
+  });
+}
+
+test("DÉCISION — un POST avec Origin tierce ne déclenche aucun en-tête CORS ni aucun cookie", async () => {
+  const r = await handler.fetch(new Request("https://version-clues.vercel.app/mcp", {
+    method: "POST", body: CORPS,
+    headers: { "content-type": "application/json", accept: "*/*", origin: ORIGINE_TIERCE },
+  }));
+  assert.equal(r.status, 200, "le garde-fou : joignable sans authentification, même avec Origin tierce");
+  assert.deepEqual([...r.headers.keys()].filter((k) => k.startsWith("access-control-")), []);
+  assert.equal(r.headers.get("set-cookie"), null, "aucune autorité ambiante : jamais de cookie");
+});
+
+test("l'élargissement reste un ÉLARGISSEMENT : un client qui refuse vraiment le JSON garde son 406", async () => {
+  for (const refus of ["text/html", "TEXT/HTML", "text/html, application/xhtml+xml", "image/png"]) {
+    const r = await poste("/mcp", refus);
+    assert.equal(r.status, 406, `accept=${refus} doit rester refusé, à dessein`);
   }
 });

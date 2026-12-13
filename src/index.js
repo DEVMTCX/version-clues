@@ -10,14 +10,31 @@
 // DEUX ÉCARTS ASSUMÉS, documentés ici pour que personne ne les « répare » par accident :
 //  1. Validation de l'en-tête `Origin` — la spec MCP 2025-06-18 en fait un MUST, et ce serveur ne la
 //     fait PAS. Le seul mécanisme du SDK (`allowedOrigins` + `enableDnsRebindingProtection`) répond
-//     403, ce que le garde-fou ci-dessus interdit. Les deux exigences sont en contradiction frontale
-//     et c'est le garde-fou qui l'emporte : un 403 sur /mcp ferait tomber la fiche publique, alors
-//     que l'exposition réelle est nulle en pratique (voir le point 2). Décision de la propriétaire.
-//  2. Aucun en-tête CORS n'est émis, VOLONTAIREMENT. C'est précisément ce qui neutralise le point 1 :
-//     sans `access-control-allow-origin`, aucune page tierce ne peut LIRE la réponse, donc le
-//     scénario de reliaison DNS que la validation d'`Origin` protège n'aboutit pas. Ajouter CORS
-//     ouvrirait l'exposition que l'absence de validation d'`Origin` ne saurait pas défendre.
-//     ChatGPT et Claude se connectent serveur-à-serveur : CORS ne leur sert à rien.
+//     403, ce que le garde-fou ci-dessus interdit. Contradiction frontale, et c'est le garde-fou qui
+//     l'emporte : un 403 sur /mcp ferait tomber la fiche publique. Décision de la propriétaire.
+//
+//     ⚠️ POURQUOI L'EXPOSITION EST NULLE ICI — et ce raisonnement NE SE TRANSPOSE PAS.
+//     Attention au raccourci « pas de CORS, donc rien à craindre » : il est FAUX pour la reliaison
+//     DNS. Tout l'intérêt de cette attaque est de faire résoudre le domaine de l'attaquant vers l'IP
+//     de la cible ; le navigateur se croit alors en MÊME ORIGINE et la politique d'origine — donc
+//     CORS — ne s'applique plus du tout. La page attaquante PEUT lire la réponse. L'absence de CORS
+//     ne protège donc PAS de ce scénario-là.
+//     Ce qui protège réellement, c'est que la reliaison DNS attaque une POSITION RÉSEAU, et que ce
+//     serveur n'en a aucune :
+//       — il est PUBLIC sur Internet et SANS authentification : n'importe qui l'atteint déjà
+//         directement en `curl`. Faire rebondir un navigateur n'apporte STRICTEMENT RIEN de plus ;
+//       — ses outils sont des fonctions PURES, sans effet de bord, sans stockage : la réponse à une
+//         requête rebondie ne contient que ce que l'appelant vient lui-même d'envoyer ;
+//       — aucune autorité ambiante : aucun cookie, aucune session, aucun `set-cookie` nulle part,
+//         donc une requête de navigateur ne porte rien que l'attaquant n'ait déjà.
+//     🚫 Pour un serveur MCP sur `localhost` ou derrière un pare-feu d'entreprise, c'est l'INVERSE :
+//     la reliaison donne un accès réel qu'on n'avait pas, et la validation d'`Origin` y est
+//     indispensable. NE PAS recopier cette décision ailleurs sans refaire ce raisonnement.
+//  2. Aucun en-tête CORS n'est émis, VOLONTAIREMENT — mais pour une raison plus modeste que celle
+//     écrite plus haut : CORS ne sert à rien ici (ChatGPT et Claude se connectent serveur-à-serveur),
+//     et l'ajouter ouvrirait une surface de navigateur ordinaire qu'aucune validation d'`Origin` ne
+//     viendrait borner, puisqu'on a renoncé à cette validation au point 1. Les deux points se
+//     tiennent donc ensemble : si CORS devient nécessaire un jour, il faut TRAITER `Origin` D'ABORD.
 // Le flux de transport MCP n'est JAMAIS enveloppé (réponse byte-identique pour le scan des répertoires).
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -67,12 +84,34 @@ async function handleMcp(request) {
 // RFC 9110 §12.5.1 : une requête sans `Accept` équivaut à `Accept: */*`.
 // Un `Accept` qui satisfait déjà le SDK n'est PAS touché : la requête passe telle quelle. Un client
 // qui refuse réellement le JSON (p. ex. `Accept: text/html`) reste refusé par le SDK, à dessein.
+//
+// CASSE — les deux fonctions ci-dessous ne répondent PAS à la même question, et c'est pour cela
+// qu'une seule normalise la casse :
+//   • `acceptSatisfaitLeSdk` répond « le SDK acceptera-t-il cet en-tête TEL QUEL ? ». Elle doit donc
+//     rester LITTÉRALE et sensible à la casse, parce qu'elle reproduit exactement le contrôle du SDK,
+//     lui-même sensible à la casse. La normaliser a été une vraie erreur, mesurée le 2026-12-13 :
+//     `TEXT/EVENT-STREAM, APPLICATION/JSON` était alors jugé « déjà conforme », l'élargissement était
+//     sauté, et le SDK recevait un en-tête qu'il ne sait pas lire → 406 sur un client légal.
+//   • `accepteLeJson` répond « ce client accepte-t-il du JSON ? ». Elle, elle normalise la casse,
+//     parce que RFC 9110 §8.3.1 rend type et sous-type INSENSIBLES À LA CASSE.
+// Résultat : toute écriture de l'en-tête qui accepte le JSON est RÉÉCRITE dans la forme littérale que
+// le SDK exige, et seul un en-tête déjà littéralement conforme passe sans être touché.
+const enMinuscules = (a) => (typeof a === "string" ? a.toLowerCase() : a);
 function acceptSatisfaitLeSdk(a) {
+  // Volontairement SANS normalisation : voir le bloc ci-dessus.
   return typeof a === "string" && a.includes("application/json") && a.includes("text/event-stream");
 }
+// Test volontairement GROSSIER, et c'est assumé : on ÉLARGIT seulement, jamais on ne restreint.
+// Il répond « ce client a-t-il une chance d'accepter du JSON ? », pas « l'accepte-t-il formellement ? ».
+// Donc `application/jsonp`, `x-application/json` ou même `application/json;q=0` passent — ce qui veut
+// dire qu'on leur sert du JSON alors qu'ils ne l'ont pas vraiment demandé. RFC 9110 §12.5 le permet
+// explicitement : quand aucune représentation n'est acceptable, le serveur PEUT ignorer l'en-tête et
+// répondre hors négociation de contenu. Sur un endpoint public qui doit rester joignable, servir vaut
+// mieux que refuser ; un analyseur de média exact n'apporterait ici que des 406 de plus.
 function accepteLeJson(a) {
-  if (a === null || a.trim() === "") return true; // absent ⇒ tout type est acceptable
-  return a.includes("*/*") || a.includes("application/*") || a.includes("application/json");
+  const v = enMinuscules(a);
+  if (v === null || v.trim() === "") return true; // absent ⇒ tout type est acceptable
+  return v.includes("*/*") || v.includes("application/*") || v.includes("application/json");
 }
 function avecAcceptElargi(request) {
   const a = request.headers.get("accept");
@@ -85,14 +124,27 @@ function avecAcceptElargi(request) {
 
 // Pages et fichiers statiques publics. Rend la réponse, ou null si le chemin n'existe pas.
 // Isolé du verbe HTTP pour que GET et HEAD servent EXACTEMENT les mêmes en-têtes.
-function routePublique(pathname) {
-  if (pathname === "/privacy" || pathname === "/privacy/") return secure(html(PRIVACY_HTML), { csp: true, frame: false });
-  if (pathname === "/terms" || pathname === "/terms/") return secure(html(TERMS_HTML), { csp: true, frame: false });
-  if (pathname === "/" || pathname === "/index.html") return secure(html(LANDING_HTML), { csp: true, frame: false });
-  if (pathname === "/icon.png" || pathname === "/favicon.ico") return secure(new Response(ICON_BYTES, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } }));
-  if (pathname === "/demo.gif") return secure(new Response(Buffer.from(DEMO_GIF_B64, "base64"), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } }));
-  if (pathname === "/.well-known/openai-apps-challenge") return secure(new Response(OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8" } }));
-  if (pathname === "/health") return secure(json({ ok: true, name: "version-clues", tools: 7 }));
+//
+// `construire: false` répond seulement « ce chemin existe-t-il ? » et ne fabrique AUCUN corps.
+// Raison mesurée : le 405 des pages doit savoir qu'un chemin existe, mais un POST sur /demo.gif
+// faisait alors décoder 425 ko de base64 pour jeter la Response aussitôt — un appelant anonyme
+// pouvait donc déclencher cette allocation à volonté. La liste des chemins reste écrite UNE SEULE
+// FOIS ici : c'est la construction qui devient paresseuse, pas la vérité qui se duplique.
+//
+// Barre oblique finale, à dessein : elle est acceptée sur les DOCUMENTS (`/privacy/`, `/terms/`),
+// où c'est l'usage, et refusée sur les FICHIERS et l'API (`/icon.png/`, `/health/`), où elle ne veut
+// rien dire. L'ensemble servi en GET et l'ensemble qui rend 405 sont par construction identiques,
+// puisque les deux branches interrogent cette même fonction : aucune page ne peut se déclarer
+// absente d'un côté et présente de l'autre.
+function routePublique(pathname, construire = true) {
+  const rep = (f) => (construire ? f() : true);
+  if (pathname === "/privacy" || pathname === "/privacy/") return rep(() => secure(html(PRIVACY_HTML), { csp: true, frame: false }));
+  if (pathname === "/terms" || pathname === "/terms/") return rep(() => secure(html(TERMS_HTML), { csp: true, frame: false }));
+  if (pathname === "/" || pathname === "/index.html") return rep(() => secure(html(LANDING_HTML), { csp: true, frame: false }));
+  if (pathname === "/icon.png" || pathname === "/favicon.ico") return rep(() => secure(new Response(ICON_BYTES, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } })));
+  if (pathname === "/demo.gif") return rep(() => secure(new Response(Buffer.from(DEMO_GIF_B64, "base64"), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } })));
+  if (pathname === "/.well-known/openai-apps-challenge") return rep(() => secure(new Response(OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8" } })));
+  if (pathname === "/health") return rep(() => secure(json({ ok: true, name: "version-clues", tools: 7 })));
   return null;
 }
 
@@ -141,7 +193,7 @@ async function handle(request) {
   if (request.method === "GET" || request.method === "HEAD") {
     const reponse = routePublique(pathname);
     if (reponse) return request.method === "HEAD" ? sansCorps(reponse) : reponse;
-  } else if (routePublique(pathname)) {
+  } else if (routePublique(pathname, false)) {
     // La page EXISTE, c'est le verbe qui ne convient pas : 405 avec `Allow`, et non 404.
     // RFC 9110 §15.5.6 : « The origin server MUST generate an Allow header field in a 405 response ».
     // Répondre 404 ici faisait passer une page déclarée dans la fiche pour inexistante dès qu'on la
