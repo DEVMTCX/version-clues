@@ -18,6 +18,26 @@ const LINE_CAP = 600;     // diffLines : lignes de diff renvoyées
 const MAX_MARKERS = 200;  // versionFingerprint : marqueurs max par observation
 const MAX_MARKER_LEN = 200;
 const MAX_HYP = 60, MAX_SIG = 60; // evidencePlan
+const MAX_IGNORES = 40;   // entrées refusées rendues en clair (borne la taille de la réponse)
+
+// Libellé lisible de chaque motif de refus, pour que le message dise la VRAIE cause.
+const LIBELLE_MOTIF = {
+  UNREADABLE_VALUE: "not readable as a yes/no signal",
+  BLANK_SIGNAL_NAME: "blank signal name",
+  DUPLICATE_HYPOTHESIS_ID: "duplicate hypothesis id",
+  SIGNAL_CAP_EXCEEDED: `signal past the ${MAX_SIG}-signal cap`,
+  HYPOTHESIS_CAP_EXCEEDED: `hypothesis past the ${MAX_HYP}-hypothesis cap`,
+  HYPOTHESIS_NOT_AN_OBJECT: "entry that is not an object",
+  HYPOTHESIS_WITHOUT_ID: "hypothesis with no id",
+  SIGNAL_NAME_TRUNCATED: `signal name cut to ${MAX_ID} characters`,
+  HYPOTHESIS_ID_TRUNCATED: `hypothesis id cut to ${MAX_ID} characters`,
+};
+// Motifs qui ÉCARTENT réellement l'entrée. Les deux troncatures de nom, elles, gardent l'entrée
+// mais exposent à une collision : elles rendent la lecture incomplète sans rien jeter.
+const MOTIFS_ECARTANTS = new Set([
+  "UNREADABLE_VALUE", "BLANK_SIGNAL_NAME", "DUPLICATE_HYPOTHESIS_ID",
+  "SIGNAL_CAP_EXCEEDED", "HYPOTHESIS_CAP_EXCEEDED", "HYPOTHESIS_NOT_AN_OBJECT", "HYPOTHESIS_WITHOUT_ID",
+]);
 const MAX_FIELDS = 200;   // handoffAudit
 
 // ───────────────────────── Helpers communs ─────────────────────────
@@ -51,10 +71,27 @@ function isPlainObject(v) {
 }
 
 /** Normalise un booléen « oui/non » tolérant (true/"yes"/"y" → "yes" ; false/"no"/"n" → "no" ; sinon null). */
+// Lecture d'un signal oui/non. Tolérante sur la FORME (casse, espaces, booléens, 1/0),
+// stricte sur le FOND : tout ce qui n'est pas décidable rend null, et l'appelant DOIT
+// alors le signaler plutôt que de l'écarter en silence (voir evidencePlan).
+const OUI = new Set(["yes", "y", "oui", "o", "true", "t", "vrai", "v", "1"]);
+const NON = new Set(["no", "n", "non", "false", "f", "faux", "0"]);
 function yesNo(v) {
-  if (v === true || v === "yes" || v === "y" || v === "oui") return "yes";
-  if (v === false || v === "no" || v === "n" || v === "non") return "no";
+  if (v === true) return "yes";
+  if (v === false) return "no";
+  if (typeof v === "number") return v === 1 ? "yes" : v === 0 ? "no" : null;
+  if (typeof v !== "string") return null;
+  const t = v.trim().toLowerCase();
+  if (OUI.has(t)) return "yes";
+  if (NON.has(t)) return "no";
   return null;
+}
+
+// Représentation courte et sûre d'une valeur refusée, pour la rendre à l'appelant.
+function apercuValeur(v) {
+  if (typeof v === "string") return v.length > 40 ? v.slice(0, 40) + "…" : v;
+  if (v === null || typeof v !== "object") return String(v);
+  return Array.isArray(v) ? "[array]" : "[object]";
 }
 
 // ───────────────────────── 1) diffOutputs ─────────────────────────
@@ -227,18 +264,43 @@ export function evidencePlan({ hypotheses, known } = {}) {
     return reject("vc.evidence_plan/1", "NO_HYPOTHESES",
       "Provide `hypotheses`: a list of { id, expects:{ signal: 'yes'|'no' } }.");
   }
+  // Rien n'est jamais écarté en silence : chaque entrée refusée est consignée ici et rendue
+  // à l'appelant. Une lecture incomplète NE PEUT PAS conclure (voir inputs_complete / done).
+  const ignores = [];
+  const motifs = new Map();
+  let ignoresTotal = 0;
+  // Compte TOUT, y compris au-delà du plafond d'affichage : le nombre annoncé doit être le vrai,
+  // et les motifs résumés dans le message doivent couvrir les entrées que la liste ne montre pas.
+  const noter = (o) => {
+    ignoresTotal++;
+    motifs.set(o.reason, (motifs.get(o.reason) || 0) + 1);
+    if (ignores.length < MAX_IGNORES) ignores.push(o);
+  };
+
   const seen = new Set();
   const hyps = [];
+  if (hypotheses.length > MAX_HYP) {
+    noter({ reason: "HYPOTHESIS_CAP_EXCEEDED", dropped: hypotheses.length - MAX_HYP, cap: MAX_HYP });
+  }
   for (const h of hypotheses.slice(0, MAX_HYP)) {
-    if (!isPlainObject(h)) continue;
-    const id = typeof h.id === "string" ? h.id.trim().slice(0, MAX_ID) : "";
-    if (!id || seen.has(id)) continue;
+    if (!isPlainObject(h)) { noter({ reason: "HYPOTHESIS_NOT_AN_OBJECT" }); continue; }
+    const brutId = typeof h.id === "string" ? h.id.trim() : "";
+    const id = brutId.slice(0, MAX_ID);
+    if (!id) { noter({ reason: "HYPOTHESIS_WITHOUT_ID" }); continue; }
+    if (brutId.length > MAX_ID) noter({ hypothesis: id, reason: "HYPOTHESIS_ID_TRUNCATED", cap: MAX_ID });
+    if (seen.has(id)) { noter({ hypothesis: id, reason: "DUPLICATE_HYPOTHESIS_ID" }); continue; }
     seen.add(id);
     const expects = Object.create(null);
     let c = 0;
     for (const [k, v] of Object.entries(isPlainObject(h.expects) ? h.expects : {})) {
-      const sig = String(k).trim().slice(0, MAX_ID), nv = yesNo(v);
-      if (sig && nv) { expects[sig] = nv; if (++c >= MAX_SIG) break; }
+      const brutSig = String(k).trim();
+      const sig = brutSig.slice(0, MAX_ID);
+      if (!sig) { noter({ hypothesis: id, reason: "BLANK_SIGNAL_NAME" }); continue; }
+      if (brutSig.length > MAX_ID) noter({ hypothesis: id, signal: sig, reason: "SIGNAL_NAME_TRUNCATED", cap: MAX_ID });
+      const nv = yesNo(v);
+      if (nv === null) { noter({ hypothesis: id, signal: sig, value: apercuValeur(v), reason: "UNREADABLE_VALUE" }); continue; }
+      if (c >= MAX_SIG) { noter({ hypothesis: id, signal: sig, reason: "SIGNAL_CAP_EXCEEDED", cap: MAX_SIG }); continue; }
+      expects[sig] = nv; c++;
     }
     hyps.push({ id, expects });
   }
@@ -248,8 +310,15 @@ export function evidencePlan({ hypotheses, known } = {}) {
   }
   const knownNorm = Object.create(null);
   for (const [k, v] of Object.entries(isPlainObject(known) ? known : {})) {
-    const sig = String(k).trim().slice(0, MAX_ID), nv = yesNo(v);
-    if (sig && nv) knownNorm[sig] = nv;
+    const brutSig = String(k).trim();
+    const sig = brutSig.slice(0, MAX_ID);
+    if (!sig) { noter({ scope: "known", reason: "BLANK_SIGNAL_NAME" }); continue; }
+    if (brutSig.length > MAX_ID) noter({ scope: "known", signal: sig, reason: "SIGNAL_NAME_TRUNCATED", cap: MAX_ID });
+    const nv = yesNo(v);
+    // Une observation illisible est le cas le plus dangereux : sans elle, une hypothèse
+    // que la preuve contredit survit, et le plan se déclare terminé.
+    if (nv === null) { noter({ scope: "known", signal: sig, value: apercuValeur(v), reason: "UNREADABLE_VALUE" }); continue; }
+    knownNorm[sig] = nv;
   }
 
   const possible = [], eliminated = [];
@@ -289,7 +358,19 @@ export function evidencePlan({ hypotheses, known } = {}) {
     (x.silent.length - y.silent.length) ||
     (x.signal < y.signal ? -1 : 1));
 
-  const done = possible.length <= 1;
+  // Une entrée refusée peut à elle seule inverser le résultat : une observation illisible
+  // laisse survivre une hypothèse que la preuve contredit. Tant qu'il en reste une,
+  // le plan NE SE DÉCLARE PAS terminé, quel que soit le nombre d'hypothèses survivantes.
+  const inputsComplete = ignoresTotal === 0;
+  const done = inputsComplete && possible.length <= 1;
+  const tronquee = ignoresTotal > ignores.length;
+  // Le message doit nommer les VRAIS motifs : dire « not readable » d'une valeur « yes » parfaitement
+  // lisible, écartée pour cause de plafond, contredirait la liste qu'il invite à consulter.
+  const resume = Array.from(motifs.entries())
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([r, n]) => `${n} × ${LIBELLE_MOTIF[r] || r}`)
+    .join("; ");
+  const ecartees = Array.from(motifs.entries()).filter(([r]) => MOTIFS_ECARTANTS.has(r)).reduce((n, [, c]) => n + c, 0);
   return {
     schema: "vc.evidence_plan/1",
     status: "OK",
@@ -297,11 +378,21 @@ export function evidencePlan({ hypotheses, known } = {}) {
     eliminated,
     next_evidence: next.map(({ balance, ...rest }) => rest),
     done,
-    message: done
-      ? "One or zero explanations remain; no further evidence is needed to discriminate them."
-      : (next.some((n) => n.discriminating)
-        ? "Request the top discriminating signal next: it splits the surviving explanations."
-        : "No remaining signal discriminates the surviving explanations; introduce a new distinguishing signal."),
+    inputs_complete: inputsComplete,
+    ignored: ignores,
+    ignored_total: ignoresTotal,
+    ignored_listed: ignores.length,
+    ignored_truncated: tronquee,
+    ignored_reasons: Object.fromEntries(motifs),
+    message: !inputsComplete
+      ? `${ignoresTotal} input${ignoresTotal > 1 ? "s" : ""} could not be used as given (${resume})`
+        + (tronquee ? `; \`ignored\` lists the first ${ignores.length} of them, see \`ignored_total\` and \`ignored_reasons\` for the rest` : "; see `ignored`")
+        + `. ${ecartees > 0 ? "The surviving explanations below are computed WITHOUT the dropped inputs, so this plan is not conclusive" : "Names were cut to fit, so two inputs may have collided and this plan is not conclusive"}: fix those inputs and run it again.`
+      : (done
+        ? "One or zero explanations remain; no further evidence is needed to discriminate them."
+        : (next.some((n) => n.discriminating)
+          ? "Request the top discriminating signal next: it splits the surviving explanations."
+          : "No remaining signal discriminates the surviving explanations; introduce a new distinguishing signal.")),
   };
 }
 
