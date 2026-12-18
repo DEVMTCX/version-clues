@@ -1,0 +1,92 @@
+name: MTCX Fusion
+on:
+  # Ce déclencheur utilise le code de main, sans extraire la branche entrante.
+  pull_request_target:
+    branches: [main]
+    types: [synchronize, converted_to_draft]
+  workflow_run:
+    workflows: [MTCX Validation]
+    types: [completed]
+permissions: {}
+jobs:
+  retrait:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.auto_merge != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Retirer la demande de fusion de la révision précédente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          if jq -e --arg sha "$SHA" '.head.sha==$sha and .state=="open" and .auto_merge!=null' <<<"$state" >/dev/null; then
+            gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --disable-auto
+          fi
+  fusion:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      # Aucune extraction de la branche, aucun artefact ni code de la PR dans ce travail.
+      - name: Vérifier la révision et demander la fusion protégée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          repo="$GITHUB_REPOSITORY"
+          # Une branche peut avoir changé pendant les tests.
+          prs=$(gh api "repos/$repo/commits/$SHA/pulls" --paginate --slurp)
+          ids=$(jq -c --arg sha "$SHA" --arg repo "$repo" '
+            [ .[][] | select(.state=="open" and .draft==false and
+              .head.sha==$sha and .head.repo.full_name==$repo and
+              .base.repo.full_name==$repo and .base.ref=="main") | .number ]' <<<"$prs")
+          if [[ $(jq length <<<"$ids") != 1 ]]; then
+            echo "Aucune PR interne unique et prête pour ce commit."
+            exit 0
+          fi
+          n=$(jq -r '.[0]' <<<"$ids")
+          info=$(gh api "repos/$repo/pulls/$n")
+          jq -e --arg sha "$SHA" --arg repo "$repo" '
+            .state=="open" and .draft==false and .head.sha==$sha and
+            .head.repo.full_name==$repo and .base.ref=="main"' <<<"$info" >/dev/null
+          # Un changement sensible reste dans le circuit de revue spécifique.
+          files=$(gh api "repos/$repo/pulls/$n/files?per_page=100" --paginate --slurp | jq -c '[.[][]|{filename,status}]')
+          if ! jq -e --argjson count "$(jq '.changed_files' <<<"$info")" '
+            length==$count and length>0 and all(.[];
+              (.status=="modified" or .status=="added") and
+              (.filename | test("^(src|test|tests|docs)/|^README[.]md$")) and
+              (.filename | test("(^|/)(studio-private-preview|identity|oauth_test_as|ssrf|policy|net|index|server|store|download_token|usage_emit|persist|persistence|http|tokenVerifier|storage|workspaceKey|urlFetch|cloud|store-blob|service-cloud|transports|finish-http|dns|rdap|usage|network)[.](m?[jt]s)$";"i")|not) and
+              (.filename | test("(^|/)[.]|secret|credential|permission|identity|oauth|auth[._/-]|migration|private.key|token|telemetr|certificate|[.]pem$|[.]env";"i")|not))' <<<"$files" >/dev/null; then
+            state=$(gh api "repos/$repo/pulls/$n")
+            if jq -e --arg sha "$SHA" '.head.sha==$sha and .state=="open" and .auto_merge!=null' <<<"$state" >/dev/null; then
+              gh pr merge "$n" --repo "$repo" --disable-auto
+            fi
+            echo "Revue spécifique requise pour cette modification."
+            exit 0
+          fi
+          if jq -e '.auto_merge != null' <<<"$info" >/dev/null; then
+            echo "Fusion déjà en attente."
+            exit 0
+          fi
+          gh pr merge "$n" --repo "$repo" --auto --merge --match-head-commit "$SHA"
