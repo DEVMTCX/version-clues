@@ -38,12 +38,13 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     permissions:
       contents: write
       pull-requests: write
       checks: read
       statuses: read
+      deployments: read
     steps:
       # Aucune extraction de la branche, aucun artefact ni code de la PR dans ce travail.
       - name: Vérifier la révision et demander la fusion protégée
@@ -85,6 +86,36 @@ jobs:
             echo "Revue spécifique requise pour cette modification."
             exit 0
           fi
+          # Vérifier la règle effective et le déploiement exact, même si le réglage change.
+          rules=$(gh api "repos/$repo/rules/branches/main")
+          jq -e '
+            any(.[]; .type=="required_deployments" and
+              (.parameters.required_deployment_environments | index("Preview") != null)) and
+            any(.[]; .type=="required_status_checks" and
+              (.parameters.strict_required_status_checks_policy==true) and
+              any(.parameters.required_status_checks[]; .context=="Vercel" and .integration_id==8329) and
+              any(.parameters.required_status_checks[]; .context=="MTCX tests" and .integration_id==15368)) and
+            any(.[]; .type=="required_signatures") and any(.[]; .type=="pull_request")
+          ' <<<"$rules" >/dev/null
+          ready=false
+          for attempt in {1..36}; do
+            preview=$(gh api "repos/$repo/deployments?environment=Preview&sha=$SHA&per_page=100" |
+              jq -r --arg sha "$SHA" '[.[] | select(.sha==$sha and .environment=="Preview" and .creator.login=="vercel[bot]")] | max_by(.id) | .id // empty')
+            if [[ "$preview" =~ ^[0-9]+$ ]]; then
+              status=$(gh api "repos/$repo/deployments/$preview/statuses?per_page=1" |
+                jq -r '.[0] | select(.creator.login=="vercel[bot]") | .state // empty')
+              case "$status" in
+                success) ready=true; break ;;
+                error|failure|inactive) echo "::error::Préversion non valide."; exit 1 ;;
+              esac
+            fi
+            sleep 5
+          done
+          if [[ "$ready" != true ]]; then echo "::error::Préversion non confirmée."; exit 1; fi
+          info=$(gh api "repos/$repo/pulls/$n")
+          jq -e --arg sha "$SHA" --arg repo "$repo" '
+            .state=="open" and .draft==false and .head.sha==$sha and
+            .head.repo.full_name==$repo and .base.ref=="main"' <<<"$info" >/dev/null
           if jq -e '.auto_merge != null' <<<"$info" >/dev/null; then
             echo "Fusion déjà en attente."
             exit 0
