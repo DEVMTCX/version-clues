@@ -1,6 +1,6 @@
 # Version Clues
 
-A free plugin by mmcco. The LICENSE file describes permitted use. The connected edition pairs ten skills with seven read-only MCP tools. See PRIVACY.md for request handling and optional usage measurement.
+A free plugin by mmcco. The LICENSE file describes permitted use. The connected edition pairs ten skills with seven read-only MCP tools. See PRIVACY.md for request handling and privacy information.
 
 You are taking over a site and the person who published it left you a note, a screenshot or a link. Give that piece to Claude and ask your question in plain language. You can begin by pasting a few lines of the note or describing the detail visible in your screenshot. The plugin prepares the trials; you keep control of running them.
 

@@ -6,7 +6,7 @@ Connected MCP edition, version 1.0.2 — mmcco
 
 When a connected tool is used, the evidence chosen for that operation is sent to the Version Clues endpoint hosted on Vercel. The seven read-only tools compute their results in memory. The tools discard the supplied arguments and results at the end of the request.
 
-When configured, the endpoint can send an individual usage event to the operator’s MTCX Usage service. The event contains an event ID, time, event type, platform category, audience class, connector metadata and the registered tool name when applicable. It excludes tool arguments and outputs, IP addresses and user identifiers. The corrected server also honors the Sec-GPC and DNT headers when their value is 1. An assistant may control which headers its client sends. Retention: usage events are kept for at most 30 days — a nightly automated job deletes every event older than 30 days, and no copy is kept afterwards. No other personal data is stored by this connector.
+The comparison runs in memory. The connector discards tool arguments and results at the end of the request. Vercel processes technical request logs. The host assistant may provide usage statistics under its own policies.
 
 ## What it uses
 

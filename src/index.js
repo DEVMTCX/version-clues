@@ -42,8 +42,6 @@ import { creerServeur } from "./server.js";
 import { PRIVACY_HTML, TERMS_HTML, LANDING_HTML } from "./data/pages.js";
 import { ICON_BYTES } from "./data/icon.js";
 import { DEMO_GIF_B64 } from "./data/demo.js";
-import { emitUsage } from "./usage_emit.js";
-import { waitUntil } from "@vercel/functions";
 
 // En-têtes de sécurité pour les réponses construites ici (pages + statiques). Appliqués SANS
 // authentification : le /mcp public reste sans auth. CSP verrouillée uniquement sur les pages d'info
@@ -264,14 +262,7 @@ async function handle(request) {
     if (requete === null) {
       return secure(new Response("Not Acceptable", { status: 406, headers: { "content-type": "text/plain; charset=utf-8" } }));
     }
-    // Télémétrie d'usage (via waitUntil, ZÉRO PII) : méthode JSON-RPC lue sur une COPIE du corps,
-    // émise APRÈS la réponse, jamais bloquante. No-op si l'env d'ingestion est absent.
-    let rpc = null;
-    try { rpc = JSON.parse(await requete.clone().text()); } catch { /* corps non-JSON */ }
-    const response = await handleMcp(requete); // réponse de transport MCP : JAMAIS enveloppée
-    // waitUntil n'a de contexte qu'en exécution Vercel ; hors contexte (tests locaux) on avale tout.
-    try { waitUntil(emitUsage(requete, rpc).catch(() => {})); } catch { /* hors contexte Vercel */ }
-    return response;
+    return handleMcp(requete);
   }
 
   // HEAD est un GET sans corps (RFC 9110 §9.3.2) : mêmes en-têtes, corps vide. Les vérificateurs

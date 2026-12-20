@@ -60,7 +60,7 @@ export function creerServeur() {
       schema: "vc.apercu/1",
       name: "Version Clues",
       summary: "Deterministic checks on the evidence of a software change: exact diffs, a proof-of-fix verdict, a version fingerprint, an evidence plan, and a handoff-coverage audit. Read-only, pure, public no-auth.",
-      principle: "Exact and reproducible, never fabricated: every tool is a pure function of the evidence you provide. The tools do not retain inputs or results. The public endpoint can send optional usage events without tool inputs or results.",
+      principle: "Exact and reproducible, never fabricated: every tool is a pure function of the evidence you provide. The tools do not retain inputs or results.",
       tools: TOOLS,
       tool_count: TOOLS.length + 1,
     }),
