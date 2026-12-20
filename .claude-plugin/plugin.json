@@ -5,5 +5,32 @@
     "name": "mmcco"
   },
   "description": "Bring a screenshot, a handoff note, a deployment file or an example. Find which version people saw, check whether a fix worked, or pick up a project left by someone else. Version Clues uses the evidence you provide and any project tools you have already connected. It explains gaps when a link or repository is unavailable.",
+  "keywords": [
+    "version comparison",
+    "release notes",
+    "screenshot comparison",
+    "bug fix verification",
+    "before and after",
+    "regression review",
+    "software changes",
+    "version identification",
+    "change analysis",
+    "release verification",
+    "handoff notes",
+    "test evidence",
+    "deployment evidence",
+    "visual comparison",
+    "expected vs actual",
+    "reproduction steps",
+    "bug report review",
+    "version mismatch",
+    "changelog review",
+    "evidence gaps",
+    "user-reported issues",
+    "release troubleshooting",
+    "website changes",
+    "software handoff",
+    "compare versions"
+  ],
   "license": "LicenseRef-mmcco-Free-Use"
 }
