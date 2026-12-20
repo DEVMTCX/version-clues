@@ -4,7 +4,7 @@ Connected MCP edition, version 1.0.4 — mmcco
 
 ## What the plugin processes
 
-When a connected tool is used, the evidence chosen for that operation is sent to the Version Clues service hosted on Vercel. The seven read-only tools compute their results in memory. The tools discard the supplied arguments and results at the end of the request.
+When a connected tool is used, the evidence chosen for that operation is sent to the Version Clues service hosted on Vercel. The seven read-only tools compute their results in memory. The connector discards tool arguments and results at the end of the request.
 
 Vercel processes technical request logs. The host assistant may provide usage statistics under its own policies.
 
