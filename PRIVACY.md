@@ -1,34 +1,25 @@
 # Version Clues — Privacy
 
-Connected MCP edition, version 1.0.2 — mmcco
+Connected MCP edition, version 1.0.4 — mmcco
 
 ## What the plugin processes
 
-When a connected tool is used, the evidence chosen for that operation is sent to the Version Clues endpoint hosted on Vercel. The seven read-only tools compute their results in memory. The tools discard the supplied arguments and results at the end of the request.
+When a connected tool is used, the evidence chosen for that operation is sent to the Version Clues service hosted on Vercel. The seven read-only tools compute their results in memory. The tools discard the supplied arguments and results at the end of the request.
 
-The comparison runs in memory. The connector discards tool arguments and results at the end of the request. Vercel processes technical request logs. The host assistant may provide usage statistics under its own policies.
+Vercel processes technical request logs. The host assistant may provide usage statistics under its own policies.
 
 ## What it uses
 
-The skills help the assistant compare the observations you choose to present for a specific question — for example an expected amount, an excerpt from a deployment note, or the visible label on a screenshot. These items can contain a name or an email address. For a trial, replace them with fictitious values and remove any sign-in credentials.
-
-## The two optional scripts (full edition)
-
-These scripts belong to the full edition and are optional; the directory listing does not require them and runs without any code execution. When used, both run locally, in the assistant's own code environment, on inputs you provide. They send nothing over the network and keep nothing after they finish.
-
-- `comparer_sorties.py` compares two small JSON files you point it at (expected outputs vs. actual outputs, up to 1 MiB each) and prints a short JSON summary of matches and differences. Use fictitious case identifiers.
-- `verdict.py` classifies two results you have **already observed** (pass / fail, under comparable or different conditions) into a one-line verdict. It does not run your product's test and reads none of your files.
+The skills help the assistant compare the observations you choose to present for a specific question. These observations can include an expected amount, an excerpt from a deployment note, or the visible label on a screenshot. They can contain a name or an email address. For a trial, use fictitious values and remove secrets and sign-in details.
 
 ## When a connected service is used
 
-A comparison made from two excerpts pasted into your message can happen entirely inside the assistant. If you explicitly ask to consult GitHub or Vercel, a connector you have already authorized reads the designated resource; depending on the request, that service receives references such as the repository owner, a file path, a revision or a deployment id — and not the other pieces of the conversation. The plugin runs no commands and deploys no changes. Tests that would change a project are performed separately by you, and only their results are compared in the assistant.
+A comparison made from two excerpts pasted into your message can happen entirely inside the assistant. If you explicitly ask to consult an authorized project service, that service receives only the references needed for the request, such as a project owner, a path, a revision or a deployment identifier. It does not receive the other parts of the conversation.
 
-Retention of conversations and files depends on your account and settings with the assistant provider. To remove a conversation, a file or an authorization, use the settings of the service where the item lives. Each provider's policy describes its own processing.
+The plugin makes no project changes. Tests that would change a project are performed separately by you, and only their results are compared in the assistant.
 
-- OpenAI privacy policy — https://openai.com/policies/privacy-policy/
-- GitHub privacy statement — https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
-- Vercel privacy notice — https://vercel.com/legal/privacy-notice
+Retention of conversations and files depends on your account and settings with the assistant provider. To remove a conversation, a file or an authorization, use the settings of the service where the item lives. Each provider describes its own processing and retention.
 
 ## Support
 
-If you open a request yourself in the project's public tracker, GitHub shows its text and your account name to readers of the repository, including mmcco. Describe the problem with a fictitious example. For a confidential problem, first ask for a private channel without putting sensitive details in the public ticket. Support: https://github.com/DEVMTCX/version-clues/issues
+Use the support destination shown in the directory listing. Describe a problem with a fictitious example and do not include sensitive details in a public request.
