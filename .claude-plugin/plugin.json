@@ -4,7 +4,7 @@
   "author": {
     "name": "mmcco"
   },
-  "description": "Bring a screenshot, a handoff note, a deployment file or an example. Find which version people saw, check whether a fix worked, or pick up a project left by someone else. Version Clues uses the evidence you provide and any project tools you have already connected. It explains gaps when a link or repository is unavailable.",
+  "description": "Compare what people saw before and after a release. Link a reported fix to the evidence, flag what is still missing, and leave a handoff the next person can verify.",
   "keywords": [
     "version comparison",
     "release notes",
