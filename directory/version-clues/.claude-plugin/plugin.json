@@ -4,7 +4,7 @@
   "author": {
     "name": "mmcco"
   },
-  "description": "Understand what changed on a website. Compare release notes and screenshots, check whether a fix worked, or pick up a project using the evidence you choose. Backed by a public MCP server of deterministic, read-only tools.",
+  "description": "Compare what people saw before and after a release. Link a reported fix to the evidence, flag what is still missing, and leave a handoff the next person can verify.",
   "license": "LicenseRef-mmcco-Free-Use",
   "displayName": "Version Clues",
   "icon": "./.claude-plugin/icon.png",
